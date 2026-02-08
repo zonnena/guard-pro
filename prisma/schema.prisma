@@ -1,0 +1,168 @@
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "sqlite"
+}
+
+model User {
+  id        String   @id @default(cuid())
+  email     String   @unique
+  name      String
+  password  String
+  role      Role     @default(GUARD)
+  phone     String?
+  avatar    String?
+  active    Boolean  @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  scanLogs  ScanLog[]
+  incidents Incident[]
+  tasks     Task[]
+}
+
+model Location {
+  id          String   @id @default(cuid())
+  name        String
+  address     String
+  latitude    Float?
+  longitude   Float?
+  description String?
+  active      Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  checkpoints Checkpoint[]
+  tours       Tour[]
+  incidents   Incident[]
+}
+
+model Checkpoint {
+  id         String   @id @default(cuid())
+  name       String
+  qrCode     String   @unique @default(cuid())
+  latitude   Float?
+  longitude  Float?
+  instructions String?
+  locationId String
+  active     Boolean  @default(true)
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  location       Location         @relation(fields: [locationId], references: [id], onDelete: Cascade)
+  tourCheckpoints TourCheckpoint[]
+  scanLogs       ScanLog[]
+}
+
+model Tour {
+  id          String   @id @default(cuid())
+  name        String
+  description String?
+  locationId  String
+  durationMin Int      @default(60)
+  active      Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  location    Location         @relation(fields: [locationId], references: [id], onDelete: Cascade)
+  checkpoints TourCheckpoint[]
+  scanLogs    ScanLog[]
+}
+
+model TourCheckpoint {
+  id           String @id @default(cuid())
+  tourId       String
+  checkpointId String
+  sortOrder    Int
+  required     Boolean @default(true)
+
+  tour       Tour       @relation(fields: [tourId], references: [id], onDelete: Cascade)
+  checkpoint Checkpoint @relation(fields: [checkpointId], references: [id], onDelete: Cascade)
+
+  @@unique([tourId, checkpointId])
+}
+
+model ScanLog {
+  id           String    @id @default(cuid())
+  userId       String
+  tourId       String?
+  checkpointId String
+  scannedAt    DateTime  @default(now())
+  latitude     Float?
+  longitude    Float?
+  notes        String?
+
+  user       User       @relation(fields: [userId], references: [id])
+  tour       Tour?      @relation(fields: [tourId], references: [id])
+  checkpoint Checkpoint @relation(fields: [checkpointId], references: [id])
+}
+
+model Incident {
+  id          String         @id @default(cuid())
+  title       String
+  description String
+  severity    Severity       @default(LOW)
+  status      IncidentStatus @default(OPEN)
+  locationId  String
+  reportedBy  String
+  photoUrl    String?
+  latitude    Float?
+  longitude   Float?
+  createdAt   DateTime       @default(now())
+  updatedAt   DateTime       @updatedAt
+
+  location Location @relation(fields: [locationId], references: [id])
+  reporter User     @relation(fields: [reportedBy], references: [id])
+}
+
+model Task {
+  id          String     @id @default(cuid())
+  title       String
+  description String?
+  status      TaskStatus @default(PENDING)
+  priority    Priority   @default(MEDIUM)
+  assignedTo  String
+  dueAt       DateTime?
+  completedAt DateTime?
+  createdAt   DateTime   @default(now())
+  updatedAt   DateTime   @updatedAt
+
+  assignee User @relation(fields: [assignedTo], references: [id])
+}
+
+enum Role {
+  ADMIN
+  SUPERVISOR
+  GUARD
+}
+
+enum Severity {
+  LOW
+  MEDIUM
+  HIGH
+  CRITICAL
+}
+
+enum IncidentStatus {
+  OPEN
+  IN_PROGRESS
+  RESOLVED
+  CLOSED
+}
+
+enum TaskStatus {
+  PENDING
+  IN_PROGRESS
+  COMPLETED
+  CANCELLED
+}
+
+enum Priority {
+  LOW
+  MEDIUM
+  HIGH
+  URGENT
+}
