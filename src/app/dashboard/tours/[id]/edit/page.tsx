@@ -13,7 +13,7 @@ export default async function EditTourPage({
 }) {
   const { id } = await params;
 
-  const [tour, locations, checkpoints] = await Promise.all([
+  const [tour, locations, properties, checkpoints] = await Promise.all([
     prisma.tour.findUnique({
       where: { id },
       select: {
@@ -21,6 +21,7 @@ export default async function EditTourPage({
         name: true,
         description: true,
         locationId: true,
+        propertyId: true,
         durationMin: true,
         checkpoints: {
           select: { checkpointId: true },
@@ -33,9 +34,14 @@ export default async function EditTourPage({
       select: { id: true, name: true },
       orderBy: { name: "asc" },
     }),
+    prisma.property.findMany({
+      where: { active: true },
+      select: { id: true, name: true },
+      orderBy: { name: "asc" },
+    }),
     prisma.checkpoint.findMany({
       where: { active: true },
-      select: { id: true, name: true, locationId: true },
+      select: { id: true, name: true, locationId: true, propertyId: true },
       orderBy: { name: "asc" },
     }),
   ]);
@@ -49,11 +55,12 @@ export default async function EditTourPage({
     name: tour.name,
     description: tour.description,
     locationId: tour.locationId,
+    propertyId: tour.propertyId,
     durationMin: tour.durationMin,
     checkpointIds: tour.checkpoints.map((tc) => tc.checkpointId),
   };
 
   return (
-    <TourForm locations={locations} checkpoints={checkpoints} tour={tourData} />
+    <TourForm locations={locations} properties={properties} checkpoints={checkpoints} tour={tourData} />
   );
 }

@@ -1,10 +1,18 @@
 import { prisma } from "@/lib/db";
 import { NextRequest, NextResponse } from "next/server";
 import bcrypt from "bcryptjs";
+import { auth } from "@/lib/auth";
+import { getUserTenantFilter } from "@/lib/tenant";
 
 export async function GET() {
   try {
+    const session = await auth();
+    if (!session?.user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+
+    const tenantFilter = getUserTenantFilter(session);
+
     const users = await prisma.user.findMany({
+      where: { active: true, ...tenantFilter },
       orderBy: { createdAt: "desc" },
       select: {
         id: true,
@@ -31,8 +39,11 @@ export async function GET() {
 
 export async function POST(request: NextRequest) {
   try {
+    const session = await auth();
+    if (!session?.user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+
     const body = await request.json();
-    const { email, name, password, role, phone } = body;
+    const { email, name, password, role, phone, companyId, propertyId } = body;
 
     if (!email || !name || !password) {
       return NextResponse.json(
@@ -51,7 +62,7 @@ export async function POST(request: NextRequest) {
     }
 
     // Validate role if provided
-    const validRoles = ["ADMIN", "SUPERVISOR", "GUARD"];
+    const validRoles = ["ADMIN", "SUPERVISOR", "GUARD", "PROPERTY_ADMIN"];
     if (role && !validRoles.includes(role)) {
       return NextResponse.json(
         { error: `Invalid role. Must be one of: ${validRoles.join(", ")}` },
@@ -79,6 +90,8 @@ export async function POST(request: NextRequest) {
         password: hashedPassword,
         role: role || "GUARD",
         phone,
+        ...(companyId ? { company: { connect: { id: companyId } } } : {}),
+        ...(propertyId ? { property: { connect: { id: propertyId } } } : {}),
       },
       select: {
         id: true,

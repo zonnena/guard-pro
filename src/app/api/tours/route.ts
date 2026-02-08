@@ -1,9 +1,19 @@
 import { prisma } from "@/lib/db";
 import { NextRequest, NextResponse } from "next/server";
+import { auth } from "@/lib/auth";
+import { getTenantFilter } from "@/lib/tenant";
 
 export async function GET() {
   try {
+    const session = await auth();
+    if (!session?.user) {
+      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    }
+
+    const filter = getTenantFilter(session);
+
     const tours = await prisma.tour.findMany({
+      where: { active: true, ...filter },
       orderBy: { createdAt: "desc" },
       include: {
         location: {
@@ -27,6 +37,11 @@ export async function GET() {
 
 export async function POST(request: NextRequest) {
   try {
+    const session = await auth();
+    if (!session?.user) {
+      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    }
+
     const body = await request.json();
     const { name, description, locationId, durationMin, checkpointIds } = body;
 
@@ -51,7 +66,7 @@ export async function POST(request: NextRequest) {
       data: {
         name,
         description,
-        locationId,
+        location: { connect: { id: locationId } },
         durationMin: durationMin ? parseInt(durationMin) : 60,
         checkpoints: {
           create:

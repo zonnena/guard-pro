@@ -31,11 +31,10 @@ export default async function ToursPage({
   const q = params.q;
   const page = Math.max(1, parseInt(params.page || "1"));
 
-  const where = q
-    ? {
-        name: { contains: q },
-      }
-    : undefined;
+  const where = {
+    active: true,
+    ...(q ? { name: { contains: q } } : {}),
+  };
 
   const [tours, totalCount] = await Promise.all([
     prisma.tour.findMany({
@@ -178,7 +177,7 @@ export default async function ToursPage({
                     </div>
                   </td>
                   <td className="whitespace-nowrap px-6 py-4 text-sm text-gray-600">
-                    {tour.location.name}
+                    {tour.location?.name ?? "—"}
                   </td>
                   <td className="whitespace-nowrap px-6 py-4 text-sm text-gray-600">
                     {tour._count.checkpoints}

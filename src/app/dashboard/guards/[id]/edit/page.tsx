@@ -24,6 +24,8 @@ export default async function EditGuardPage({
       email: true,
       role: true,
       phone: true,
+      companyId: true,
+      propertyId: true,
     },
   });
 

@@ -52,3 +52,16 @@ venv/
 
 # test artifacts
 crud_test.sh
+e2e_test*.js
+test_script.sh
+*cookies*.txt
+b64.txt
+nul
+
+# uploaded files
+public/uploads/
+
+# temp/notes
+app_spec.md
+*install_review*
+*VibeCding*

@@ -1,23 +1,86 @@
 "use client";
 
+import { useState } from "react";
+import dynamic from "next/dynamic";
 import Link from "next/link";
-import { ArrowLeft } from "lucide-react";
+import { ArrowLeft, MapPin, Loader2 } from "lucide-react";
 import { createCheckpoint, updateCheckpoint } from "@/lib/actions";
+
+const MapPicker = dynamic(() => import("@/components/MapPicker"), { ssr: false });
 
 interface CheckpointFormProps {
   locations: { id: string; name: string }[];
+  properties: { id: string; name: string; lat: number | null; lng: number | null }[];
   checkpoint?: {
     id: string;
     name: string;
-    locationId: string;
+    locationId: string | null;
+    propertyId: string | null;
     instructions: string | null;
     latitude: number | null;
     longitude: number | null;
   };
 }
 
-export default function CheckpointForm({ locations, checkpoint }: CheckpointFormProps) {
+type GpsStatus = "idle" | "loading" | "error";
+
+export default function CheckpointForm({ locations, properties, checkpoint }: CheckpointFormProps) {
   const isEdit = !!checkpoint;
+
+  const [selectedPropertyId, setSelectedPropertyId] = useState<string>(
+    checkpoint?.propertyId ?? ""
+  );
+  const [latitude, setLatitude] = useState<string>(
+    checkpoint?.latitude != null ? String(checkpoint.latitude) : ""
+  );
+  const [longitude, setLongitude] = useState<string>(
+    checkpoint?.longitude != null ? String(checkpoint.longitude) : ""
+  );
+  const [gpsStatus, setGpsStatus] = useState<GpsStatus>("idle");
+  const [gpsError, setGpsError] = useState<string>("");
+
+  const selectedProperty = properties.find((p) => p.id === selectedPropertyId);
+
+  const handleUseGps = () => {
+    if (!navigator.geolocation) {
+      setGpsStatus("error");
+      setGpsError("Geolocation is not supported by your browser.");
+      return;
+    }
+
+    setGpsStatus("loading");
+    setGpsError("");
+
+    navigator.geolocation.getCurrentPosition(
+      (position) => {
+        setLatitude(String(position.coords.latitude));
+        setLongitude(String(position.coords.longitude));
+        setGpsStatus("idle");
+      },
+      (error) => {
+        setGpsStatus("error");
+        switch (error.code) {
+          case error.PERMISSION_DENIED:
+            setGpsError("Location permission denied. Please allow access in your browser settings.");
+            break;
+          case error.POSITION_UNAVAILABLE:
+            setGpsError("Location information is unavailable.");
+            break;
+          case error.TIMEOUT:
+            setGpsError("Location request timed out. Please try again.");
+            break;
+          default:
+            setGpsError("An unknown error occurred while getting your location.");
+        }
+      },
+      { enableHighAccuracy: true, timeout: 10000 }
+    );
+  };
+
+  const handleMapClick = (lat: number, lng: number) => {
+    setLatitude(String(lat));
+    setLongitude(String(lng));
+  };
 
   const handleSubmit = async (formData: FormData) => {
     if (isEdit) {
@@ -67,15 +130,36 @@ export default function CheckpointForm({ locations, checkpoint }: CheckpointForm
             />
           </div>
 
-          {/* Location */}
+          {/* Property */}
+          <div>
+            <label htmlFor="propertyId" className="block text-sm font-medium text-gray-700 mb-1">
+              Property <span className="text-red-500">*</span>
+            </label>
+            <select
+              id="propertyId"
+              name="propertyId"
+              required
+              value={selectedPropertyId}
+              onChange={(e) => setSelectedPropertyId(e.target.value)}
+              className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:border-blue-500 focus:ring-1 focus:ring-blue-500 outline-none"
+            >
+              <option value="">Select a property...</option>
+              {properties.map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.name}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          {/* Location (legacy) */}
           <div>
             <label htmlFor="locationId" className="block text-sm font-medium text-gray-700 mb-1">
-              Location <span className="text-red-500">*</span>
+              Location
             </label>
             <select
               id="locationId"
               name="locationId"
-              required
               defaultValue={checkpoint?.locationId ?? ""}
               className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:border-blue-500 focus:ring-1 focus:ring-blue-500 outline-none"
             >
@@ -103,6 +187,40 @@ export default function CheckpointForm({ locations, checkpoint }: CheckpointForm
             />
           </div>
 
+          {/* GPS Button */}
+          <div>
+            <button
+              type="button"
+              onClick={handleUseGps}
+              disabled={gpsStatus === "loading"}
+              className="inline-flex items-center gap-2 rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm font-medium text-gray-700 shadow-sm hover:bg-gray-50 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+            >
+              {gpsStatus === "loading" ? (
+                <Loader2 className="h-4 w-4 animate-spin" />
+              ) : (
+                <MapPin className="h-4 w-4" />
+              )}
+              {gpsStatus === "loading" ? "Getting location..." : "Use My GPS"}
+            </button>
+            {gpsStatus === "error" && gpsError && (
+              <p className="mt-1.5 text-sm text-red-600">{gpsError}</p>
+            )}
+          </div>
+
+          {/* Map Picker */}
+          <div>
+            <label className="block text-sm font-medium text-gray-700 mb-1">
+              Pick on Map
+            </label>
+            <MapPicker
+              latitude={latitude ? parseFloat(latitude) : null}
+              longitude={longitude ? parseFloat(longitude) : null}
+              onChange={handleMapClick}
+              focusLat={selectedProperty?.lat}
+              focusLng={selectedProperty?.lng}
+            />
+          </div>
+
           {/* Latitude & Longitude */}
           <div className="grid grid-cols-2 gap-4">
             <div>
@@ -114,7 +232,8 @@ export default function CheckpointForm({ locations, checkpoint }: CheckpointForm
                 id="latitude"
                 name="latitude"
                 step="any"
-                defaultValue={checkpoint?.latitude ?? ""}
+                value={latitude}
+                onChange={(e) => setLatitude(e.target.value)}
                 placeholder="e.g. 40.7128"
                 className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:border-blue-500 focus:ring-1 focus:ring-blue-500 outline-none"
               />
@@ -128,7 +247,8 @@ export default function CheckpointForm({ locations, checkpoint }: CheckpointForm
                 id="longitude"
                 name="longitude"
                 step="any"
-                defaultValue={checkpoint?.longitude ?? ""}
+                value={longitude}
+                onChange={(e) => setLongitude(e.target.value)}
                 placeholder="e.g. -74.0060"
                 className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:border-blue-500 focus:ring-1 focus:ring-blue-500 outline-none"
               />

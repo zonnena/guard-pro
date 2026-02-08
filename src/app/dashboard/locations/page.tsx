@@ -30,11 +30,10 @@ export default async function LocationsPage({
   const q = params.q;
   const page = Math.max(1, parseInt(params.page || "1"));
 
-  const where = q
-    ? {
-        name: { contains: q },
-      }
-    : undefined;
+  const where = {
+    active: true,
+    ...(q ? { name: { contains: q } } : {}),
+  };
 
   const [locations, totalCount] = await Promise.all([
     prisma.location.findMany({

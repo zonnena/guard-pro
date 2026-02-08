@@ -1,20 +1,29 @@
 import { prisma } from "@/lib/db";
 import { NextRequest, NextResponse } from "next/server";
+import { eventBus } from "@/lib/event-emitter";
+import { auth } from "@/lib/auth";
 
 export async function GET(
   request: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
+    const session = await auth();
+    if (!session?.user) {
+      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    }
+
     const { id } = await params;
 
     const incident = await prisma.incident.findUnique({
       where: { id },
       include: {
+        property: { select: { id: true, name: true } },
         location: true,
         reporter: {
           select: { id: true, name: true, email: true, phone: true },
         },
+        unit: { select: { id: true, identifier: true } },
       },
     });
 
@@ -40,6 +49,11 @@ export async function PUT(
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
+    const session = await auth();
+    if (!session?.user) {
+      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    }
+
     const { id } = await params;
     const body = await request.json();
 
@@ -51,20 +65,34 @@ export async function PUT(
       );
     }
 
+    const data: Record<string, unknown> = {};
+    if (body.title !== undefined) data.title = body.title;
+    if (body.description !== undefined) data.description = body.description;
+    if (body.severity !== undefined) data.severity = body.severity;
+    if (body.status !== undefined) data.status = body.status;
+    if (body.category !== undefined) data.category = body.category;
+    if (body.urgency !== undefined) data.urgency = body.urgency;
+    if (body.closingNotes !== undefined) data.closingNotes = body.closingNotes;
+    if (body.closedBy !== undefined) data.closedBy = body.closedBy;
+    if (body.closedAt !== undefined) data.closedAt = new Date(body.closedAt);
+    if (body.audioUrl !== undefined) data.audioUrl = body.audioUrl;
+    if (body.unitId !== undefined) data.unitId = body.unitId;
+    if (body.latitude !== undefined) data.latitude = parseFloat(body.latitude);
+    if (body.longitude !== undefined) data.longitude = parseFloat(body.longitude);
+
     const incident = await prisma.incident.update({
       where: { id },
-      data: {
-        ...body,
-        latitude: body.latitude !== undefined ? parseFloat(body.latitude) : undefined,
-        longitude: body.longitude !== undefined ? parseFloat(body.longitude) : undefined,
-      },
+      data,
       include: {
+        property: { select: { id: true, name: true } },
         location: true,
         reporter: {
           select: { id: true, name: true, email: true },
         },
       },
     });
+
+    eventBus.emit("incident:updated", incident);
 
     return NextResponse.json(incident);
   } catch (error) {
@@ -81,6 +109,11 @@ export async function DELETE(
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
+    const session = await auth();
+    if (!session?.user) {
+      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    }
+
     const { id } = await params;
 
     const existing = await prisma.incident.findUnique({ where: { id } });

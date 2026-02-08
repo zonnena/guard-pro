@@ -3,6 +3,18 @@
 import Link from "next/link";
 import { ArrowLeft } from "lucide-react";
 import { createUser, updateUser } from "@/lib/actions";
+import { useState, useEffect } from "react";
+
+interface Company {
+  id: string;
+  name: string;
+}
+
+interface Property {
+  id: string;
+  name: string;
+  companyId: string;
+}
 
 interface UserFormProps {
   user?: {
@@ -11,11 +23,45 @@ interface UserFormProps {
     email: string;
     role: string;
     phone: string | null;
+    companyId?: string | null;
+    propertyId?: string | null;
   };
 }
 
 export default function UserForm({ user }: UserFormProps) {
   const isEdit = !!user;
+  const [role, setRole] = useState(user?.role ?? "GUARD");
+  const [companyId, setCompanyId] = useState(user?.companyId ?? "");
+  const [propertyId, setPropertyId] = useState(user?.propertyId ?? "");
+  const [companies, setCompanies] = useState<Company[]>([]);
+  const [properties, setProperties] = useState<Property[]>([]);
+
+  useEffect(() => {
+    fetch("/api/properties?_companies=1")
+      .then((r) => r.json())
+      .then((data) => {
+        if (Array.isArray(data)) {
+          const companyMap = new Map<string, Company>();
+          const props: Property[] = [];
+          for (const p of data) {
+            if (p.company) {
+              companyMap.set(p.company.id, { id: p.company.id, name: p.company.name });
+            }
+            props.push({ id: p.id, name: p.name, companyId: p.companyId });
+          }
+          setCompanies(Array.from(companyMap.values()));
+          setProperties(props);
+        }
+      })
+      .catch(() => {});
+  }, []);
+
+  const filteredProperties = companyId
+    ? properties.filter((p) => p.companyId === companyId)
+    : properties;
+
+  const showCompanyField = role === "SUPERVISOR" || role === "PROPERTY_ADMIN" || role === "GUARD";
+  const showPropertyField = role === "PROPERTY_ADMIN" || role === "GUARD";
 
   const handleSubmit = async (formData: FormData) => {
     if (isEdit) {
@@ -110,14 +156,73 @@ export default function UserForm({ user }: UserFormProps) {
               id="role"
               name="role"
               required
-              defaultValue={user?.role ?? "GUARD"}
+              value={role}
+              onChange={(e) => {
+                setRole(e.target.value);
+                if (e.target.value === "ADMIN") {
+                  setCompanyId("");
+                  setPropertyId("");
+                }
+                if (e.target.value === "SUPERVISOR") {
+                  setPropertyId("");
+                }
+              }}
               className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:border-blue-500 focus:ring-1 focus:ring-blue-500 outline-none"
             >
               <option value="GUARD">Guard</option>
+              <option value="PROPERTY_ADMIN">Property Admin</option>
               <option value="SUPERVISOR">Supervisor</option>
               <option value="ADMIN">Admin</option>
             </select>
           </div>
+
+          {/* Company */}
+          {showCompanyField && (
+            <div>
+              <label htmlFor="companyId" className="block text-sm font-medium text-gray-700 mb-1">
+                Company
+              </label>
+              <select
+                id="companyId"
+                name="companyId"
+                value={companyId}
+                onChange={(e) => {
+                  setCompanyId(e.target.value);
+                  setPropertyId("");
+                }}
+                className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:border-blue-500 focus:ring-1 focus:ring-blue-500 outline-none"
+              >
+                <option value="">— Select Company —</option>
+                {companies.map((c) => (
+                  <option key={c.id} value={c.id}>{c.name}</option>
+                ))}
+              </select>
+            </div>
+          )}
+
+          {/* Property */}
+          {showPropertyField && (
+            <div>
+              <label htmlFor="propertyId" className="block text-sm font-medium text-gray-700 mb-1">
+                Property
+              </label>
+              <select
+                id="propertyId"
+                name="propertyId"
+                value={propertyId}
+                onChange={(e) => setPropertyId(e.target.value)}
+                className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:border-blue-500 focus:ring-1 focus:ring-blue-500 outline-none"
+              >
+                <option value="">— Select Property —</option>
+                {filteredProperties.map((p) => (
+                  <option key={p.id} value={p.id}>{p.name}</option>
+                ))}
+              </select>
+              {companyId && filteredProperties.length === 0 && (
+                <p className="mt-1 text-xs text-gray-500">No properties found for this company.</p>
+              )}
+            </div>
+          )}
 
           {/* Phone */}
           <div>

@@ -1,12 +1,16 @@
 import { prisma } from "@/lib/db";
 import { NextRequest, NextResponse } from "next/server";
 import bcrypt from "bcryptjs";
+import { auth } from "@/lib/auth";
 
 export async function GET(
   request: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
+    const session = await auth();
+    if (!session?.user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+
     const { id } = await params;
 
     const user = await prisma.user.findUnique({
@@ -46,6 +50,9 @@ export async function PUT(
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
+    const session = await auth();
+    if (!session?.user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+
     const { id } = await params;
     const body = await request.json();
 
@@ -108,6 +115,9 @@ export async function DELETE(
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
+    const session = await auth();
+    if (!session?.user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+
     const { id } = await params;
 
     const existing = await prisma.user.findUnique({ where: { id } });
@@ -118,14 +128,9 @@ export async function DELETE(
       );
     }
 
-    await prisma.$transaction([
-      prisma.scanLog.deleteMany({ where: { userId: id } }),
-      prisma.incident.deleteMany({ where: { reportedBy: id } }),
-      prisma.task.deleteMany({ where: { assignedTo: id } }),
-      prisma.user.delete({ where: { id } }),
-    ]);
+    await prisma.user.updateMany({ where: { id }, data: { active: false } });
 
-    return NextResponse.json({ message: "User deleted successfully" });
+    return NextResponse.json({ success: true });
   } catch (error) {
     console.error("Failed to delete user:", error);
     return NextResponse.json(

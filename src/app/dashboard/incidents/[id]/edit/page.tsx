@@ -24,6 +24,12 @@ export default async function EditIncidentPage({
         status: true,
         locationId: true,
         reportedBy: true,
+        photoUrl: true,
+        category: true,
+        urgency: true,
+        audioUrl: true,
+        unitId: true,
+        propertyId: true,
       },
     }),
     prisma.location.findMany({

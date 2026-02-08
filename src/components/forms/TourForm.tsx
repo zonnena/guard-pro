@@ -7,27 +7,37 @@ import { createTour, updateTour } from "@/lib/actions";
 
 interface TourFormProps {
   locations: { id: string; name: string }[];
-  checkpoints: { id: string; name: string; locationId: string }[];
+  properties: { id: string; name: string }[];
+  checkpoints: { id: string; name: string; locationId: string | null; propertyId: string | null }[];
   tour?: {
     id: string;
     name: string;
     description: string | null;
-    locationId: string;
+    locationId: string | null;
+    propertyId: string | null;
     durationMin: number;
     checkpointIds: string[];
   };
 }
 
-export default function TourForm({ locations, checkpoints, tour }: TourFormProps) {
+export default function TourForm({ locations, properties, checkpoints, tour }: TourFormProps) {
   const isEdit = !!tour;
+  const [selectedPropertyId, setSelectedPropertyId] = useState(tour?.propertyId ?? "");
   const [selectedLocationId, setSelectedLocationId] = useState(tour?.locationId ?? "");
   const [selectedCheckpoints, setSelectedCheckpoints] = useState<string[]>(
     tour?.checkpointIds ?? []
   );
 
-  const filteredCheckpoints = checkpoints.filter(
-    (cp) => cp.locationId === selectedLocationId
-  );
+  const filteredCheckpoints = checkpoints.filter((cp) => {
+    if (selectedPropertyId) return cp.propertyId === selectedPropertyId;
+    if (selectedLocationId) return cp.locationId === selectedLocationId;
+    return true;
+  });
+
+  const handlePropertyChange = (e: React.ChangeEvent<HTMLSelectElement>) => {
+    setSelectedPropertyId(e.target.value);
+    setSelectedCheckpoints([]);
+  };
 
   const handleLocationChange = (e: React.ChangeEvent<HTMLSelectElement>) => {
     setSelectedLocationId(e.target.value);
@@ -41,11 +51,11 @@ export default function TourForm({ locations, checkpoints, tour }: TourFormProps
   };
 
   const handleSubmit = async (formData: FormData) => {
-    // Remove any existing checkpointIds and add our controlled ones
     const fd = new FormData();
     fd.set("name", formData.get("name") as string);
     fd.set("description", formData.get("description") as string);
-    fd.set("locationId", formData.get("locationId") as string);
+    fd.set("propertyId", selectedPropertyId);
+    fd.set("locationId", selectedLocationId);
     fd.set("durationMin", formData.get("durationMin") as string);
     selectedCheckpoints.forEach((id) => fd.append("checkpointIds", id));
 
@@ -111,20 +121,41 @@ export default function TourForm({ locations, checkpoints, tour }: TourFormProps
             />
           </div>
 
-          {/* Location */}
+          {/* Property */}
+          <div>
+            <label htmlFor="propertyId" className="block text-sm font-medium text-gray-700 mb-1">
+              Property <span className="text-red-500">*</span>
+            </label>
+            <select
+              id="propertyId"
+              name="propertyId"
+              required
+              value={selectedPropertyId}
+              onChange={handlePropertyChange}
+              className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:border-blue-500 focus:ring-1 focus:ring-blue-500 outline-none"
+            >
+              <option value="">Select a property...</option>
+              {properties.map((prop) => (
+                <option key={prop.id} value={prop.id}>
+                  {prop.name}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          {/* Location (legacy) */}
           <div>
             <label htmlFor="locationId" className="block text-sm font-medium text-gray-700 mb-1">
-              Location <span className="text-red-500">*</span>
+              Location
             </label>
             <select
               id="locationId"
               name="locationId"
-              required
               value={selectedLocationId}
               onChange={handleLocationChange}
               className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:border-blue-500 focus:ring-1 focus:ring-blue-500 outline-none"
             >
-              <option value="">Select a location...</option>
+              <option value="">Select a location (optional)...</option>
               {locations.map((loc) => (
                 <option key={loc.id} value={loc.id}>
                   {loc.name}
@@ -154,13 +185,13 @@ export default function TourForm({ locations, checkpoints, tour }: TourFormProps
             <label className="block text-sm font-medium text-gray-700 mb-1">
               Checkpoints
             </label>
-            {!selectedLocationId ? (
+            {!selectedPropertyId && !selectedLocationId ? (
               <p className="text-sm text-gray-400 italic">
-                Select a location first to see available checkpoints.
+                Select a property or location first to see available checkpoints.
               </p>
             ) : filteredCheckpoints.length === 0 ? (
               <p className="text-sm text-gray-400 italic">
-                No checkpoints found for this location.
+                No checkpoints found for the selected property/location.
               </p>
             ) : (
               <div className="border border-gray-200 rounded-lg p-3 space-y-2 max-h-56 overflow-y-auto">

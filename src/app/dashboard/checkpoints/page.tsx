@@ -30,11 +30,10 @@ export default async function CheckpointsPage({
   const q = params.q;
   const page = Math.max(1, parseInt(params.page || "1"));
 
-  const where = q
-    ? {
-        name: { contains: q },
-      }
-    : undefined;
+  const where = {
+    active: true,
+    ...(q ? { name: { contains: q } } : {}),
+  };
 
   const [checkpoints, totalCount] = await Promise.all([
     prisma.checkpoint.findMany({
@@ -171,7 +170,7 @@ export default async function CheckpointsPage({
                     </div>
                   </td>
                   <td className="whitespace-nowrap px-6 py-4 text-sm text-gray-600">
-                    {checkpoint.location.name}
+                    {checkpoint.location?.name ?? "—"}
                   </td>
                   <td className="whitespace-nowrap px-6 py-4">
                     <code className="rounded bg-gray-100 px-2 py-1 text-xs font-mono text-gray-700">

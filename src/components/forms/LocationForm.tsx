@@ -1,8 +1,12 @@
 "use client";
 
+import { useState } from "react";
+import dynamic from "next/dynamic";
 import Link from "next/link";
 import { ArrowLeft } from "lucide-react";
 import { createLocation, updateLocation } from "@/lib/actions";
+
+const MapPicker = dynamic(() => import("@/components/MapPicker"), { ssr: false });
 
 interface LocationFormProps {
   location?: {
@@ -17,6 +21,18 @@ interface LocationFormProps {
 
 export default function LocationForm({ location }: LocationFormProps) {
   const isEdit = !!location;
+
+  const [latitude, setLatitude] = useState<string>(
+    location?.latitude != null ? String(location.latitude) : ""
+  );
+  const [longitude, setLongitude] = useState<string>(
+    location?.longitude != null ? String(location.longitude) : ""
+  );
+
+  const handleMapClick = (lat: number, lng: number) => {
+    setLatitude(String(lat));
+    setLongitude(String(lng));
+  };
 
   const handleSubmit = async (formData: FormData) => {
     if (isEdit) {
@@ -82,6 +98,18 @@ export default function LocationForm({ location }: LocationFormProps) {
             />
           </div>
 
+          {/* Map Picker */}
+          <div>
+            <label className="block text-sm font-medium text-gray-700 mb-1">
+              Pick on Map
+            </label>
+            <MapPicker
+              latitude={latitude ? parseFloat(latitude) : null}
+              longitude={longitude ? parseFloat(longitude) : null}
+              onChange={handleMapClick}
+            />
+          </div>
+
           {/* Latitude & Longitude */}
           <div className="grid grid-cols-2 gap-4">
             <div>
@@ -93,7 +121,8 @@ export default function LocationForm({ location }: LocationFormProps) {
                 id="latitude"
                 name="latitude"
                 step="any"
-                defaultValue={location?.latitude ?? ""}
+                value={latitude}
+                onChange={(e) => setLatitude(e.target.value)}
                 placeholder="e.g. 40.7128"
                 className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:border-blue-500 focus:ring-1 focus:ring-blue-500 outline-none"
               />
@@ -107,7 +136,8 @@ export default function LocationForm({ location }: LocationFormProps) {
                 id="longitude"
                 name="longitude"
                 step="any"
-                defaultValue={location?.longitude ?? ""}
+                value={longitude}
+                onChange={(e) => setLongitude(e.target.value)}
                 placeholder="e.g. -74.0060"
                 className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:border-blue-500 focus:ring-1 focus:ring-blue-500 outline-none"
               />

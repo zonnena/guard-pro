@@ -1,21 +1,21 @@
 import { prisma } from "@/lib/db";
 import { NextRequest, NextResponse } from "next/server";
+import { isWithinRadius } from "@/lib/gps-utils";
+import { eventBus } from "@/lib/event-emitter";
+import { auth } from "@/lib/auth";
 
 export async function GET() {
   try {
+    const session = await auth();
+    if (!session?.user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+
     const scans = await prisma.scanLog.findMany({
       take: 50,
       orderBy: { scannedAt: "desc" },
       include: {
-        user: {
-          select: { id: true, name: true },
-        },
-        checkpoint: {
-          select: { id: true, name: true },
-        },
-        tour: {
-          select: { id: true, name: true },
-        },
+        user: { select: { id: true, name: true } },
+        checkpoint: { select: { id: true, name: true } },
+        tour: { select: { id: true, name: true } },
       },
     });
 
@@ -31,70 +31,87 @@ export async function GET() {
 
 export async function POST(request: NextRequest) {
   try {
+    const session = await auth();
+    if (!session?.user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+
     const body = await request.json();
-    const { userId, tourId, checkpointId, latitude, longitude, notes } = body;
 
-    if (!userId || !checkpointId) {
-      return NextResponse.json(
-        { error: "userId and checkpointId are required" },
-        { status: 400 }
-      );
-    }
+    // Support batch sync (array of scans)
+    const items = Array.isArray(body) ? body : [body];
+    const results = [];
 
-    // Verify user exists
-    const user = await prisma.user.findUnique({ where: { id: userId } });
-    if (!user) {
-      return NextResponse.json(
-        { error: "User not found" },
-        { status: 404 }
-      );
-    }
+    for (const item of items) {
+      const { userId, tourId, checkpointId, latitude, longitude, notes, shiftId, deviceId } = item;
 
-    // Verify checkpoint exists
-    const checkpoint = await prisma.checkpoint.findUnique({
-      where: { id: checkpointId },
-    });
-    if (!checkpoint) {
-      return NextResponse.json(
-        { error: "Checkpoint not found" },
-        { status: 404 }
-      );
-    }
+      if (!userId || !checkpointId) {
+        continue;
+      }
 
-    // Verify tour exists if provided
-    if (tourId) {
-      const tour = await prisma.tour.findUnique({ where: { id: tourId } });
-      if (!tour) {
-        return NextResponse.json(
-          { error: "Tour not found" },
-          { status: 404 }
+      const user = await prisma.user.findUnique({ where: { id: userId } });
+      if (!user) continue;
+
+      const checkpoint = await prisma.checkpoint.findUnique({
+        where: { id: checkpointId },
+        include: { property: { select: { gpsRadius: true } } },
+      });
+      if (!checkpoint) continue;
+
+      if (tourId) {
+        const tour = await prisma.tour.findUnique({ where: { id: tourId } });
+        if (!tour) continue;
+      }
+
+      // GPS verification
+      let isVerified = false;
+      const scanLat = latitude ? parseFloat(String(latitude)) : null;
+      const scanLng = longitude ? parseFloat(String(longitude)) : null;
+
+      if (
+        scanLat != null &&
+        scanLng != null &&
+        checkpoint.latitude != null &&
+        checkpoint.longitude != null
+      ) {
+        const radius =
+          checkpoint.gpsRadius ??
+          checkpoint.property?.gpsRadius ??
+          50;
+        isVerified = isWithinRadius(
+          scanLat,
+          scanLng,
+          checkpoint.latitude,
+          checkpoint.longitude,
+          radius
         );
       }
+
+      const scan = await prisma.scanLog.create({
+        data: {
+          user: { connect: { id: userId } },
+          ...(tourId ? { tour: { connect: { id: tourId } } } : {}),
+          checkpoint: { connect: { id: checkpointId } },
+          latitude: scanLat,
+          longitude: scanLng,
+          notes: notes || null,
+          isVerified,
+          deviceId: deviceId || null,
+          ...(shiftId ? { shift: { connect: { id: shiftId } } } : {}),
+        },
+        include: {
+          user: { select: { id: true, name: true } },
+          checkpoint: { select: { id: true, name: true } },
+          tour: { select: { id: true, name: true } },
+        },
+      });
+
+      results.push(scan);
+      eventBus.emit("scan", scan);
     }
 
-    const scan = await prisma.scanLog.create({
-      data: {
-        userId,
-        tourId: tourId || null,
-        checkpointId,
-        latitude: latitude ? parseFloat(latitude) : null,
-        longitude: longitude ? parseFloat(longitude) : null,
-        notes,
-      },
-      include: {
-        user: {
-          select: { id: true, name: true },
-        },
-        checkpoint: {
-          select: { id: true, name: true },
-        },
-        tour: {
-          select: { id: true, name: true },
-        },
-      },
-    });
-
-    return NextResponse.json(scan, { status: 201 });
+    if (results.length === 1) {
+      return NextResponse.json(results[0], { status: 201 });
+    }
+    return NextResponse.json(results, { status: 201 });
   } catch (error) {
     console.error("Failed to record scan:", error);
     return NextResponse.json(

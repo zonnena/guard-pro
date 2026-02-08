@@ -6,9 +6,10 @@ import { Camera, X, Loader2 } from "lucide-react";
 interface ImageUploadProps {
   name: string;
   currentUrl?: string | null;
+  onUrlChange?: (url: string | null) => void;
 }
 
-export default function ImageUpload({ name, currentUrl }: ImageUploadProps) {
+export default function ImageUpload({ name, currentUrl, onUrlChange }: ImageUploadProps) {
   const [imageUrl, setImageUrl] = useState<string | null>(currentUrl ?? null);
   const [uploading, setUploading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -56,6 +57,7 @@ export default function ImageUpload({ name, currentUrl }: ImageUploadProps) {
 
       const data = await res.json();
       setImageUrl(data.url);
+      onUrlChange?.(data.url);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Upload failed");
       setFileName(null);
@@ -63,7 +65,7 @@ export default function ImageUpload({ name, currentUrl }: ImageUploadProps) {
     } finally {
       setUploading(false);
     }
-  }, []);
+  }, [onUrlChange]);
 
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -95,6 +97,7 @@ export default function ImageUpload({ name, currentUrl }: ImageUploadProps) {
     setFileName(null);
     setFileSize(null);
     setError(null);
+    onUrlChange?.(null);
     if (inputRef.current) inputRef.current.value = "";
   };
 
@@ -161,6 +164,7 @@ export default function ImageUpload({ name, currentUrl }: ImageUploadProps) {
             ref={inputRef}
             type="file"
             accept="image/*"
+            capture="environment"
             onChange={handleFileChange}
             className="hidden"
           />

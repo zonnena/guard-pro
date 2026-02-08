@@ -40,6 +40,9 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
           email: user.email,
           name: user.name,
           role: user.role,
+          companyId: user.companyId,
+          propertyId: user.propertyId,
+          locale: user.locale,
         };
       },
     }),
@@ -49,13 +52,23 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
       if (user) {
         token.id = user.id;
         token.role = (user as { role: string }).role;
+        token.companyId = (user as { companyId?: string | null }).companyId;
+        token.propertyId = (user as { propertyId?: string | null }).propertyId;
+        token.locale = (user as { locale?: string }).locale;
       }
       return token;
     },
     async session({ session, token }) {
       if (session.user) {
         session.user.id = token.id as string;
-        (session.user as unknown as { role: string }).role = token.role as string;
+        (session.user as unknown as { role: string }).role =
+          token.role as string;
+        (session.user as unknown as { companyId: string | null }).companyId =
+          token.companyId as string | null;
+        (session.user as unknown as { propertyId: string | null }).propertyId =
+          token.propertyId as string | null;
+        (session.user as unknown as { locale: string }).locale =
+          (token.locale as string) || "en";
       }
       return session;
     },

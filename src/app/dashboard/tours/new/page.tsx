@@ -6,18 +6,23 @@ export const metadata = {
 };
 
 export default async function NewTourPage() {
-  const [locations, checkpoints] = await Promise.all([
+  const [locations, properties, checkpoints] = await Promise.all([
     prisma.location.findMany({
+      where: { active: true },
+      select: { id: true, name: true },
+      orderBy: { name: "asc" },
+    }),
+    prisma.property.findMany({
       where: { active: true },
       select: { id: true, name: true },
       orderBy: { name: "asc" },
     }),
     prisma.checkpoint.findMany({
       where: { active: true },
-      select: { id: true, name: true, locationId: true },
+      select: { id: true, name: true, locationId: true, propertyId: true },
       orderBy: { name: "asc" },
     }),
   ]);
 
-  return <TourForm locations={locations} checkpoints={checkpoints} />;
+  return <TourForm locations={locations} properties={properties} checkpoints={checkpoints} />;
 }

@@ -1,9 +1,20 @@
 import { prisma } from "@/lib/db";
 import { NextRequest, NextResponse } from "next/server";
+import { auth } from "@/lib/auth";
+import { getTenantFilter } from "@/lib/tenant";
 
-export async function GET() {
+export async function GET(request: NextRequest) {
   try {
+    const session = await auth();
+    if (!session?.user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+
+    const assignedTo = request.nextUrl.searchParams.get("assignedTo");
+    const tenantFilter = getTenantFilter(session);
+    const where: Record<string, unknown> = { ...tenantFilter };
+    if (assignedTo) where.assignedTo = assignedTo;
+
     const tasks = await prisma.task.findMany({
+      where,
       orderBy: { createdAt: "desc" },
       include: {
         assignee: {
@@ -24,6 +35,9 @@ export async function GET() {
 
 export async function POST(request: NextRequest) {
   try {
+    const session = await auth();
+    if (!session?.user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+
     const body = await request.json();
     const { title, description, priority, assignedTo, dueAt } = body;
 
@@ -57,7 +71,7 @@ export async function POST(request: NextRequest) {
         title,
         description,
         priority,
-        assignedTo,
+        assignee: { connect: { id: assignedTo } },
         dueAt: dueAt ? new Date(dueAt) : null,
       },
       include: {

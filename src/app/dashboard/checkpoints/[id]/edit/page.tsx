@@ -13,13 +13,14 @@ export default async function EditCheckpointPage({
 }) {
   const { id } = await params;
 
-  const [checkpoint, locations] = await Promise.all([
+  const [checkpoint, locations, properties] = await Promise.all([
     prisma.checkpoint.findUnique({
       where: { id },
       select: {
         id: true,
         name: true,
         locationId: true,
+        propertyId: true,
         instructions: true,
         latitude: true,
         longitude: true,
@@ -30,11 +31,16 @@ export default async function EditCheckpointPage({
       select: { id: true, name: true },
       orderBy: { name: "asc" },
     }),
+    prisma.property.findMany({
+      where: { active: true },
+      select: { id: true, name: true, lat: true, lng: true },
+      orderBy: { name: "asc" },
+    }),
   ]);
 
   if (!checkpoint) {
     notFound();
   }
 
-  return <CheckpointForm locations={locations} checkpoint={checkpoint} />;
+  return <CheckpointForm locations={locations} properties={properties} checkpoint={checkpoint} />;
 }

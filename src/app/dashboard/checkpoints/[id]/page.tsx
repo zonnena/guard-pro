@@ -97,9 +97,9 @@ export default async function CheckpointDetailPage({
                 <div>
                   <p className="text-sm font-medium text-gray-500">Location</p>
                   <p className="mt-1 text-sm text-gray-900">
-                    {checkpoint.location.name}
+                    {checkpoint.location?.name ?? "—"}
                   </p>
-                  {checkpoint.location.address && (
+                  {checkpoint.location?.address && (
                     <p className="mt-0.5 text-sm text-gray-500">
                       {checkpoint.location.address}
                     </p>
@@ -205,7 +205,7 @@ export default async function CheckpointDetailPage({
                 {checkpoint.name}
               </p>
               <p className="mt-1 text-xs text-gray-500 text-center">
-                {checkpoint.location.name}
+                {checkpoint.location?.name ?? ""}
               </p>
               <div className="mt-4 w-full">
                 <PrintButton variant="full" />

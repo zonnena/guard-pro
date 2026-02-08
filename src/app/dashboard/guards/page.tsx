@@ -1,5 +1,7 @@
 import { prisma } from "@/lib/db";
 import { requireRole } from "@/lib/auth-check";
+import { auth } from "@/lib/auth";
+import { getUserTenantFilter } from "@/lib/tenant";
 import Link from "next/link";
 import {
   ShieldCheck,
@@ -7,6 +9,7 @@ import {
   Edit,
   Eye,
   FolderOpen,
+  Mail,
 } from "lucide-react";
 import DeleteButton from "@/components/DeleteButton";
 import SearchBar from "@/components/SearchBar";
@@ -26,6 +29,10 @@ const roleConfig: Record<string, { label: string; className: string }> = {
     label: "Supervisor",
     className: "bg-blue-50 text-blue-700",
   },
+  PROPERTY_ADMIN: {
+    label: "Property Admin",
+    className: "bg-indigo-50 text-indigo-700",
+  },
   GUARD: {
     label: "Guard",
     className: "bg-green-50 text-green-700",
@@ -39,24 +46,34 @@ export default async function GuardsPage({
 }: {
   searchParams: Promise<{ q?: string; page?: string }>;
 }) {
-  await requireRole("ADMIN");
+  await requireRole("ADMIN", "SUPERVISOR");
+  const session = await auth();
+  const tenantFilter = getUserTenantFilter(session);
 
   const params = await searchParams;
   const q = params.q;
   const page = Math.max(1, parseInt(params.page || "1"));
 
-  const where = q
-    ? {
-        OR: [
-          { name: { contains: q } },
-          { email: { contains: q } },
-        ],
-      }
-    : undefined;
+  const where = {
+    active: true,
+    ...tenantFilter,
+    ...(q
+      ? {
+          OR: [
+            { name: { contains: q } },
+            { email: { contains: q } },
+          ],
+        }
+      : {}),
+  };
 
   const [users, totalCount] = await Promise.all([
     prisma.user.findMany({
       where,
+      include: {
+        company: { select: { id: true, name: true } },
+        property: { select: { id: true, name: true } },
+      },
       orderBy: { name: "asc" },
       skip: (page - 1) * PAGE_SIZE,
       take: PAGE_SIZE,
@@ -86,13 +103,22 @@ export default async function GuardsPage({
             Manage security personnel, supervisors, and administrators.
           </p>
         </div>
-        <Link
-          href="/dashboard/guards/new"
-          className="inline-flex items-center gap-2 rounded-lg bg-blue-600 px-4 py-2.5 text-sm font-medium text-white shadow-sm hover:bg-blue-700 transition-colors"
-        >
-          <Plus className="h-4 w-4" />
-          Add Guard
-        </Link>
+        <div className="flex items-center gap-2">
+          <Link
+            href="/dashboard/guards/invite"
+            className="inline-flex items-center gap-2 rounded-lg bg-green-600 px-4 py-2.5 text-sm font-medium text-white shadow-sm hover:bg-green-700 transition-colors"
+          >
+            <Mail className="h-4 w-4" />
+            Invite
+          </Link>
+          <Link
+            href="/dashboard/guards/new"
+            className="inline-flex items-center gap-2 rounded-lg bg-blue-600 px-4 py-2.5 text-sm font-medium text-white shadow-sm hover:bg-blue-700 transition-colors"
+          >
+            <Plus className="h-4 w-4" />
+            Add Guard
+          </Link>
+        </div>
       </div>
 
       {/* Search Bar */}
@@ -133,37 +159,43 @@ export default async function GuardsPage({
               <tr>
                 <th
                   scope="col"
-                  className="px-6 py-3.5 text-left text-xs font-semibold uppercase tracking-wider text-gray-500"
+                  className="px-6 py-3.5 text-start text-xs font-semibold uppercase tracking-wider text-gray-500"
                 >
                   Name
                 </th>
                 <th
                   scope="col"
-                  className="px-6 py-3.5 text-left text-xs font-semibold uppercase tracking-wider text-gray-500"
+                  className="px-6 py-3.5 text-start text-xs font-semibold uppercase tracking-wider text-gray-500"
                 >
                   Email
                 </th>
                 <th
                   scope="col"
-                  className="px-6 py-3.5 text-left text-xs font-semibold uppercase tracking-wider text-gray-500"
+                  className="px-6 py-3.5 text-start text-xs font-semibold uppercase tracking-wider text-gray-500"
                 >
                   Role
                 </th>
                 <th
                   scope="col"
-                  className="px-6 py-3.5 text-left text-xs font-semibold uppercase tracking-wider text-gray-500"
+                  className="px-6 py-3.5 text-start text-xs font-semibold uppercase tracking-wider text-gray-500"
                 >
-                  Status
+                  Company
                 </th>
                 <th
                   scope="col"
-                  className="px-6 py-3.5 text-left text-xs font-semibold uppercase tracking-wider text-gray-500"
+                  className="px-6 py-3.5 text-start text-xs font-semibold uppercase tracking-wider text-gray-500"
+                >
+                  Property
+                </th>
+                <th
+                  scope="col"
+                  className="px-6 py-3.5 text-start text-xs font-semibold uppercase tracking-wider text-gray-500"
                 >
                   Created
                 </th>
                 <th
                   scope="col"
-                  className="px-6 py-3.5 text-right text-xs font-semibold uppercase tracking-wider text-gray-500"
+                  className="px-6 py-3.5 text-end text-xs font-semibold uppercase tracking-wider text-gray-500"
                 >
                   Actions
                 </th>
@@ -205,21 +237,16 @@ export default async function GuardsPage({
                         {role.label}
                       </span>
                     </td>
-                    <td className="whitespace-nowrap px-6 py-4">
-                      {user.active ? (
-                        <span className="inline-flex items-center rounded-full bg-green-50 px-2 py-1 text-xs font-medium text-green-700">
-                          Active
-                        </span>
-                      ) : (
-                        <span className="inline-flex items-center rounded-full bg-gray-100 px-2 py-1 text-xs font-medium text-gray-600">
-                          Inactive
-                        </span>
-                      )}
+                    <td className="whitespace-nowrap px-6 py-4 text-sm text-gray-500">
+                      {user.company?.name ?? "—"}
+                    </td>
+                    <td className="whitespace-nowrap px-6 py-4 text-sm text-gray-500">
+                      {user.property?.name ?? "—"}
                     </td>
                     <td className="whitespace-nowrap px-6 py-4 text-sm text-gray-500">
                       {formatDate(user.createdAt)}
                     </td>
-                    <td className="whitespace-nowrap px-6 py-4 text-right">
+                    <td className="whitespace-nowrap px-6 py-4 text-end">
                       <div className="flex items-center justify-end gap-1">
                         <Link
                           href={`/dashboard/guards/${user.id}`}

@@ -1,14 +1,28 @@
 import { prisma } from "@/lib/db";
 import { NextRequest, NextResponse } from "next/server";
+import { auth } from "@/lib/auth";
+import { getTenantFilter } from "@/lib/tenant";
 
-export async function GET() {
+export async function GET(req: NextRequest) {
   try {
+    const session = await auth();
+    if (!session?.user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    const filter = getTenantFilter(session);
+
+    const propertyId = req.nextUrl.searchParams.get("propertyId");
+
+    const where: Record<string, unknown> = { ...filter };
+    if (propertyId) {
+      where.propertyId = propertyId;
+      where.active = true;
+    }
+
     const checkpoints = await prisma.checkpoint.findMany({
+      where,
       orderBy: { createdAt: "desc" },
       include: {
-        location: {
-          select: { id: true, name: true },
-        },
+        location: { select: { id: true, name: true } },
+        property: { select: { id: true, name: true } },
       },
     });
 
@@ -24,38 +38,32 @@ export async function GET() {
 
 export async function POST(request: NextRequest) {
   try {
+    const session = await auth();
+    if (!session?.user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+
     const body = await request.json();
-    const { name, locationId, instructions, latitude, longitude } = body;
+    const { name, locationId, propertyId, instructions, latitude, longitude, scanType } = body;
 
-    if (!name || !locationId) {
+    if (!name || (!locationId && !propertyId)) {
       return NextResponse.json(
-        { error: "Name and locationId are required" },
+        { error: "Name and locationId or propertyId are required" },
         { status: 400 }
-      );
-    }
-
-    const location = await prisma.location.findUnique({
-      where: { id: locationId },
-    });
-    if (!location) {
-      return NextResponse.json(
-        { error: "Location not found" },
-        { status: 404 }
       );
     }
 
     const checkpoint = await prisma.checkpoint.create({
       data: {
         name,
-        locationId,
+        locationId: locationId || null,
+        propertyId: propertyId || null,
         instructions,
         latitude: latitude ? parseFloat(latitude) : null,
         longitude: longitude ? parseFloat(longitude) : null,
+        scanType: scanType || "QR",
       },
       include: {
-        location: {
-          select: { id: true, name: true },
-        },
+        location: { select: { id: true, name: true } },
+        property: { select: { id: true, name: true } },
       },
     });
 

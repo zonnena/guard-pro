@@ -14,7 +14,7 @@ interface IncidentFormProps {
     description: string;
     severity: string;
     status: string;
-    locationId: string;
+    locationId: string | null;
     reportedBy: string;
     photoUrl?: string | null;
   };

@@ -11,6 +11,9 @@ import {
   ArrowDownRight,
   Inbox,
 } from "lucide-react";
+import TourCompletionChart from "@/components/analytics/TourCompletionChart";
+import ScansPerHourChart from "@/components/analytics/ScansPerHourChart";
+import IncidentTrendsChart from "@/components/analytics/IncidentTrendsChart";
 import { prisma } from "@/lib/db";
 
 function getRelativeTime(date: Date): string {
@@ -244,7 +247,7 @@ export default async function DashboardPage() {
           )}
         </div>
 
-        {/* Tour Completion Chart Placeholder */}
+        {/* Tour Completion Chart */}
         <div className="bg-white rounded-xl shadow-sm border border-slate-200">
           <div className="flex items-center justify-between px-5 py-4 border-b border-slate-100">
             <div className="flex items-center gap-2">
@@ -258,34 +261,43 @@ export default async function DashboardPage() {
               Last 7 days
             </div>
           </div>
-          <div className="p-8 flex flex-col items-center justify-center text-center min-h-[260px]">
-            <div className="w-14 h-14 rounded-full bg-blue-50 flex items-center justify-center mb-4">
-              <TrendingUp className="w-7 h-7 text-blue-400" />
+          <div className="p-4">
+            <TourCompletionChart />
+          </div>
+        </div>
+      </div>
+
+      {/* Charts Row: Scans/Hour + Incident Trends */}
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        <div className="bg-white rounded-xl shadow-sm border border-slate-200">
+          <div className="flex items-center justify-between px-5 py-4 border-b border-slate-100">
+            <div className="flex items-center gap-2">
+              <Activity className="w-4 h-4 text-slate-400" />
+              <h3 className="font-semibold text-slate-800">Scans Per Hour</h3>
             </div>
-            <p className="text-sm font-medium text-slate-500">
-              Chart coming soon
-            </p>
-            <p className="text-xs text-slate-400 mt-1 max-w-[240px]">
-              Tour completion trends and analytics will be visualized here once
-              data is available.
-            </p>
-            {/* Placeholder bar chart hint */}
-            <div className="flex items-end gap-1.5 mt-6">
-              {[40, 65, 50, 80, 55, 90, 70].map((h, i) => (
-                <div
-                  key={i}
-                  className="w-8 rounded-t-md bg-blue-100"
-                  style={{ height: `${h}px` }}
-                />
-              ))}
+            <div className="flex items-center gap-1 text-xs text-slate-400">
+              <Clock className="w-3.5 h-3.5" />
+              Last 24 hours
             </div>
-            <div className="flex gap-1.5 mt-1.5">
-              {["M", "T", "W", "T", "F", "S", "S"].map((d, i) => (
-                <span key={i} className="w-8 text-center text-[10px] text-slate-300">
-                  {d}
-                </span>
-              ))}
+          </div>
+          <div className="p-4">
+            <ScansPerHourChart />
+          </div>
+        </div>
+
+        <div className="bg-white rounded-xl shadow-sm border border-slate-200">
+          <div className="flex items-center justify-between px-5 py-4 border-b border-slate-100">
+            <div className="flex items-center gap-2">
+              <TrendingUp className="w-4 h-4 text-slate-400" />
+              <h3 className="font-semibold text-slate-800">Incident Trends</h3>
             </div>
+            <div className="flex items-center gap-1 text-xs text-slate-400">
+              <Clock className="w-3.5 h-3.5" />
+              Last 7 days
+            </div>
+          </div>
+          <div className="p-4">
+            <IncidentTrendsChart />
           </div>
         </div>
       </div>

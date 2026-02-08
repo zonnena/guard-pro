@@ -1,17 +1,25 @@
 import { prisma } from "@/lib/db";
 import { NextRequest, NextResponse } from "next/server";
+import { eventBus } from "@/lib/event-emitter";
+import { auth } from "@/lib/auth";
+import { getTenantFilter } from "@/lib/tenant";
 
 export async function GET() {
   try {
+    const session = await auth();
+    if (!session?.user) {
+      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    }
+
+    const filter = getTenantFilter(session);
+
     const incidents = await prisma.incident.findMany({
+      where: { ...filter },
       orderBy: { createdAt: "desc" },
       include: {
-        location: {
-          select: { id: true, name: true },
-        },
-        reporter: {
-          select: { id: true, name: true, email: true },
-        },
+        location: { select: { id: true, name: true } },
+        property: { select: { id: true, name: true } },
+        reporter: { select: { id: true, name: true, email: true } },
       },
     });
 
@@ -27,58 +35,69 @@ export async function GET() {
 
 export async function POST(request: NextRequest) {
   try {
+    const session = await auth();
+    if (!session?.user) {
+      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    }
+
     const body = await request.json();
-    const {
-      title,
-      description,
-      severity,
-      locationId,
-      reportedBy,
-      photoUrl,
-      latitude,
-      longitude,
-    } = body;
 
-    if (!title || !description || !severity || !locationId || !reportedBy) {
-      return NextResponse.json(
-        {
-          error:
-            "Title, description, severity, locationId, and reportedBy are required",
-        },
-        { status: 400 }
-      );
-    }
+    // Support batch sync
+    const items = Array.isArray(body) ? body : [body];
+    const results = [];
 
-    const validSeverities = ["LOW", "MEDIUM", "HIGH", "CRITICAL"];
-    if (!validSeverities.includes(severity)) {
-      return NextResponse.json(
-        { error: `Invalid severity. Must be one of: ${validSeverities.join(", ")}` },
-        { status: 400 }
-      );
-    }
-
-    const incident = await prisma.incident.create({
-      data: {
+    for (const item of items) {
+      const {
         title,
         description,
         severity,
         locationId,
+        propertyId,
         reportedBy,
         photoUrl,
-        latitude: latitude ? parseFloat(latitude) : null,
-        longitude: longitude ? parseFloat(longitude) : null,
-      },
-      include: {
-        location: {
-          select: { id: true, name: true },
-        },
-        reporter: {
-          select: { id: true, name: true, email: true },
-        },
-      },
-    });
+        audioUrl,
+        latitude,
+        longitude,
+        category,
+        urgency,
+        unitId,
+      } = item;
 
-    return NextResponse.json(incident, { status: 201 });
+      if (!title || !description || !severity || !reportedBy) {
+        continue;
+      }
+
+      const incident = await prisma.incident.create({
+        data: {
+          title,
+          description,
+          severity,
+          ...(locationId ? { location: { connect: { id: locationId } } } : {}),
+          ...(propertyId ? { property: { connect: { id: propertyId } } } : {}),
+          reporter: { connect: { id: reportedBy } },
+          photoUrl: photoUrl || null,
+          audioUrl: audioUrl || null,
+          latitude: latitude ? parseFloat(String(latitude)) : null,
+          longitude: longitude ? parseFloat(String(longitude)) : null,
+          category: category || "SECURITY",
+          urgency: urgency || "ROUTINE",
+          ...(unitId ? { unit: { connect: { id: unitId } } } : {}),
+        },
+        include: {
+          location: { select: { id: true, name: true } },
+          property: { select: { id: true, name: true } },
+          reporter: { select: { id: true, name: true, email: true } },
+        },
+      });
+
+      results.push(incident);
+      eventBus.emit("incident", incident);
+    }
+
+    if (results.length === 1) {
+      return NextResponse.json(results[0], { status: 201 });
+    }
+    return NextResponse.json(results, { status: 201 });
   } catch (error) {
     console.error("Failed to create incident:", error);
     return NextResponse.json(

@@ -1,11 +1,15 @@
 import { prisma } from "@/lib/db";
 import { NextRequest, NextResponse } from "next/server";
+import { auth } from "@/lib/auth";
 
 export async function GET(
   request: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
+    const session = await auth();
+    if (!session?.user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+
     const { id } = await params;
 
     const checkpoint = await prisma.checkpoint.findUnique({
@@ -44,6 +48,9 @@ export async function PUT(
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
+    const session = await auth();
+    if (!session?.user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+
     const { id } = await params;
     const body = await request.json();
 
@@ -79,6 +86,9 @@ export async function DELETE(
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
+    const session = await auth();
+    if (!session?.user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+
     const { id } = await params;
 
     const existing = await prisma.checkpoint.findUnique({ where: { id } });
@@ -89,12 +99,9 @@ export async function DELETE(
       );
     }
 
-    await prisma.$transaction([
-      prisma.scanLog.deleteMany({ where: { checkpointId: id } }),
-      prisma.checkpoint.delete({ where: { id } }),
-    ]);
+    await prisma.checkpoint.updateMany({ where: { id }, data: { active: false } });
 
-    return NextResponse.json({ message: "Checkpoint deleted successfully" });
+    return NextResponse.json({ success: true });
   } catch (error) {
     console.error("Failed to delete checkpoint:", error);
     return NextResponse.json(

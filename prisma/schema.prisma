@@ -7,136 +7,22 @@ datasource db {
   provider = "sqlite"
 }
 
-model User {
-  id        String   @id @default(cuid())
-  email     String   @unique
-  name      String
-  password  String
-  role      Role     @default(GUARD)
-  phone     String?
-  avatar    String?
-  active    Boolean  @default(true)
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
-
-  scanLogs  ScanLog[]
-  incidents Incident[]
-  tasks     Task[]
-}
-
-model Location {
-  id          String   @id @default(cuid())
-  name        String
-  address     String
-  latitude    Float?
-  longitude   Float?
-  description String?
-  active      Boolean  @default(true)
-  createdAt   DateTime @default(now())
-  updatedAt   DateTime @updatedAt
-
-  checkpoints Checkpoint[]
-  tours       Tour[]
-  incidents   Incident[]
-}
-
-model Checkpoint {
-  id         String   @id @default(cuid())
-  name       String
-  qrCode     String   @unique @default(cuid())
-  latitude   Float?
-  longitude  Float?
-  instructions String?
-  locationId String
-  active     Boolean  @default(true)
-  createdAt  DateTime @default(now())
-  updatedAt  DateTime @updatedAt
-
-  location       Location         @relation(fields: [locationId], references: [id], onDelete: Cascade)
-  tourCheckpoints TourCheckpoint[]
-  scanLogs       ScanLog[]
-}
-
-model Tour {
-  id          String   @id @default(cuid())
-  name        String
-  description String?
-  locationId  String
-  durationMin Int      @default(60)
-  active      Boolean  @default(true)
-  createdAt   DateTime @default(now())
-  updatedAt   DateTime @updatedAt
-
-  location    Location         @relation(fields: [locationId], references: [id], onDelete: Cascade)
-  checkpoints TourCheckpoint[]
-  scanLogs    ScanLog[]
-}
-
-model TourCheckpoint {
-  id           String @id @default(cuid())
-  tourId       String
-  checkpointId String
-  sortOrder    Int
-  required     Boolean @default(true)
-
-  tour       Tour       @relation(fields: [tourId], references: [id], onDelete: Cascade)
-  checkpoint Checkpoint @relation(fields: [checkpointId], references: [id], onDelete: Cascade)
-
-  @@unique([tourId, checkpointId])
-}
-
-model ScanLog {
-  id           String    @id @default(cuid())
-  userId       String
-  tourId       String?
-  checkpointId String
-  scannedAt    DateTime  @default(now())
-  latitude     Float?
-  longitude    Float?
-  notes        String?
-
-  user       User       @relation(fields: [userId], references: [id])
-  tour       Tour?      @relation(fields: [tourId], references: [id])
-  checkpoint Checkpoint @relation(fields: [checkpointId], references: [id])
-}
-
-model Incident {
-  id          String         @id @default(cuid())
-  title       String
-  description String
-  severity    Severity       @default(LOW)
-  status      IncidentStatus @default(OPEN)
-  locationId  String
-  reportedBy  String
-  photoUrl    String?
-  latitude    Float?
-  longitude   Float?
-  createdAt   DateTime       @default(now())
-  updatedAt   DateTime       @updatedAt
-
-  location Location @relation(fields: [locationId], references: [id])
-  reporter User     @relation(fields: [reportedBy], references: [id])
-}
-
-model Task {
-  id          String     @id @default(cuid())
-  title       String
-  description String?
-  status      TaskStatus @default(PENDING)
-  priority    Priority   @default(MEDIUM)
-  assignedTo  String
-  dueAt       DateTime?
-  completedAt DateTime?
-  createdAt   DateTime   @default(now())
-  updatedAt   DateTime   @updatedAt
-
-  assignee User @relation(fields: [assignedTo], references: [id])
-}
+// ---------------------------------------------------------------------------
+// Enums
+// ---------------------------------------------------------------------------
 
 enum Role {
   ADMIN
   SUPERVISOR
+  PROPERTY_ADMIN
   GUARD
+}
+
+enum InvitationStatus {
+  PENDING
+  ACCEPTED
+  EXPIRED
+  REVOKED
 }
 
 enum Severity {
@@ -165,4 +51,501 @@ enum Priority {
   MEDIUM
   HIGH
   URGENT
+}
+
+enum ScanType {
+  QR
+  NFC
+  BARCODE
+}
+
+enum IssueCategory {
+  SECURITY
+  MAINTENANCE
+  PARKING
+}
+
+enum Urgency {
+  ROUTINE
+  ELEVATED
+  URGENT
+}
+
+enum ShiftStatus {
+  ACTIVE
+  COMPLETED
+  ABANDONED
+}
+
+enum ViolationType {
+  NO_PERMIT
+  EXPIRED_PERMIT
+  FIRE_LANE
+  HANDICAP
+  RESERVED
+  DOUBLE_PARKED
+  OTHER
+}
+
+enum ParkingViolationStatus {
+  OPEN
+  WARNING
+  TOW
+  RESOLVED
+}
+
+enum ParkingPermitType {
+  RESIDENT
+  VISITOR
+  TEMPORARY
+}
+
+enum ReportFrequency {
+  DAILY
+  WEEKLY
+}
+
+enum DamageReportStatus {
+  OPEN
+  IN_REVIEW
+  RESOLVED
+  CLOSED
+}
+
+// ---------------------------------------------------------------------------
+// Multi-Tenancy: Company
+// ---------------------------------------------------------------------------
+
+model Company {
+  id        String   @id @default(cuid())
+  name      String
+  address   String?
+  phone     String?
+  email     String?
+  logoUrl   String?
+  active    Boolean  @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  users       User[]
+  properties  Property[]
+  invitations Invitation[]
+}
+
+// ---------------------------------------------------------------------------
+// Property (replaces Location for new features)
+// ---------------------------------------------------------------------------
+
+model Property {
+  id          String   @id @default(cuid())
+  companyId   String
+  name        String
+  address     String
+  lat         Float?
+  lng         Float?
+  description String?
+  gpsRadius   Float    @default(50)
+  timezone    String   @default("UTC")
+  active      Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  company     Company      @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  checkpoints Checkpoint[] @relation("PropertyCheckpoints")
+  tours       Tour[]       @relation("PropertyTours")
+  incidents   Incident[]   @relation("PropertyIncidents")
+  postOrders  PostOrder[]
+  units       Unit[]
+  shifts      Shift[]
+  vehicles    Vehicle[]
+  parkingViolations ParkingViolation[]
+  parkingPermits    ParkingPermit[]
+  damageReports     PropertyDamageReport[]
+  reportDistributions ReportDistribution[]
+  tasks       Task[]       @relation("PropertyTasks")
+  users       User[]
+  invitations Invitation[]
+}
+
+// ---------------------------------------------------------------------------
+// Post Orders & Units
+// ---------------------------------------------------------------------------
+
+model PostOrder {
+  id         String   @id @default(cuid())
+  propertyId String
+  title      String
+  content    String
+  priority   Priority @default(MEDIUM)
+  active     Boolean  @default(true)
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  property Property @relation(fields: [propertyId], references: [id], onDelete: Cascade)
+}
+
+model Unit {
+  id          String   @id @default(cuid())
+  propertyId  String
+  identifier  String
+  floor       String?
+  description String?
+  active      Boolean  @default(true)
+
+  property  Property   @relation(fields: [propertyId], references: [id], onDelete: Cascade)
+  incidents Incident[] @relation("UnitIncidents")
+}
+
+// ---------------------------------------------------------------------------
+// Users
+// ---------------------------------------------------------------------------
+
+model User {
+  id         String   @id @default(cuid())
+  email      String   @unique
+  name       String
+  password   String
+  role       Role     @default(GUARD)
+  phone      String?
+  avatar     String?
+  active     Boolean  @default(true)
+  companyId  String?
+  propertyId String?
+  locale     String   @default("en")
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  company    Company?  @relation(fields: [companyId], references: [id])
+  property   Property? @relation(fields: [propertyId], references: [id])
+  scanLogs   ScanLog[]
+  incidents  Incident[]
+  tasks      Task[]
+  shifts     Shift[]
+  gpsLogs    GpsLog[]
+  reportedDamages    PropertyDamageReport[] @relation("DamageReporter")
+  closedIncidents    Incident[]             @relation("IncidentCloser")
+  issuedPermits      ParkingPermit[]
+  reportedViolations ParkingViolation[]     @relation("ViolationReporter")
+  invitationsSent    Invitation[]
+}
+
+// ---------------------------------------------------------------------------
+// Invitations
+// ---------------------------------------------------------------------------
+
+model Invitation {
+  id         String           @id @default(cuid())
+  email      String
+  role       Role
+  companyId  String?
+  propertyId String?
+  token      String           @unique @default(cuid())
+  expiresAt  DateTime
+  invitedBy  String
+  status     InvitationStatus @default(PENDING)
+  createdAt  DateTime         @default(now())
+  updatedAt  DateTime         @updatedAt
+
+  inviter  User      @relation(fields: [invitedBy], references: [id])
+  company  Company?  @relation(fields: [companyId], references: [id])
+  property Property? @relation(fields: [propertyId], references: [id])
+}
+
+// ---------------------------------------------------------------------------
+// Location (legacy — kept for backward compat during migration)
+// ---------------------------------------------------------------------------
+
+model Location {
+  id          String   @id @default(cuid())
+  name        String
+  address     String
+  latitude    Float?
+  longitude   Float?
+  description String?
+  active      Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  checkpoints Checkpoint[] @relation("LocationCheckpoints")
+  tours       Tour[]       @relation("LocationTours")
+  incidents   Incident[]   @relation("LocationIncidents")
+}
+
+// ---------------------------------------------------------------------------
+// Checkpoint
+// ---------------------------------------------------------------------------
+
+model Checkpoint {
+  id           String    @id @default(cuid())
+  name         String
+  qrCode       String    @unique @default(cuid())
+  latitude     Float?
+  longitude    Float?
+  instructions String?
+  locationId   String?
+  propertyId   String?
+  scanType     ScanType  @default(QR)
+  gpsRadius    Float?
+  active       Boolean   @default(true)
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+
+  location        Location?        @relation("LocationCheckpoints", fields: [locationId], references: [id], onDelete: Cascade)
+  property        Property?        @relation("PropertyCheckpoints", fields: [propertyId], references: [id], onDelete: Cascade)
+  tourCheckpoints TourCheckpoint[]
+  scanLogs        ScanLog[]
+}
+
+// ---------------------------------------------------------------------------
+// Tour
+// ---------------------------------------------------------------------------
+
+model Tour {
+  id          String   @id @default(cuid())
+  name        String
+  description String?
+  locationId  String?
+  propertyId  String?
+  durationMin Int      @default(60)
+  active      Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  location    Location?        @relation("LocationTours", fields: [locationId], references: [id], onDelete: Cascade)
+  property    Property?        @relation("PropertyTours", fields: [propertyId], references: [id], onDelete: Cascade)
+  checkpoints TourCheckpoint[]
+  scanLogs    ScanLog[]
+}
+
+// ---------------------------------------------------------------------------
+// TourCheckpoint
+// ---------------------------------------------------------------------------
+
+model TourCheckpoint {
+  id           String  @id @default(cuid())
+  tourId       String
+  checkpointId String
+  sortOrder    Int
+  required     Boolean @default(true)
+
+  tour       Tour       @relation(fields: [tourId], references: [id], onDelete: Cascade)
+  checkpoint Checkpoint @relation(fields: [checkpointId], references: [id], onDelete: Cascade)
+
+  @@unique([tourId, checkpointId])
+}
+
+// ---------------------------------------------------------------------------
+// ScanLog
+// ---------------------------------------------------------------------------
+
+model ScanLog {
+  id           String    @id @default(cuid())
+  userId       String
+  tourId       String?
+  checkpointId String
+  scannedAt    DateTime  @default(now())
+  latitude     Float?
+  longitude    Float?
+  notes        String?
+  isVerified   Boolean   @default(false)
+  deviceId     String?
+  shiftId      String?
+
+  user       User       @relation(fields: [userId], references: [id])
+  tour       Tour?      @relation(fields: [tourId], references: [id])
+  checkpoint Checkpoint @relation(fields: [checkpointId], references: [id])
+  shift      Shift?     @relation(fields: [shiftId], references: [id])
+}
+
+// ---------------------------------------------------------------------------
+// Incident
+// ---------------------------------------------------------------------------
+
+model Incident {
+  id            String         @id @default(cuid())
+  title         String
+  description   String
+  severity      Severity       @default(LOW)
+  status        IncidentStatus @default(OPEN)
+  locationId    String?
+  propertyId    String?
+  reportedBy    String
+  photoUrl      String?
+  latitude      Float?
+  longitude     Float?
+  category      IssueCategory  @default(SECURITY)
+  urgency       Urgency        @default(ROUTINE)
+  audioUrl      String?
+  unitId        String?
+  closingNotes  String?
+  closedBy      String?
+  closedAt      DateTime?
+  createdAt     DateTime       @default(now())
+  updatedAt     DateTime       @updatedAt
+
+  location Location? @relation("LocationIncidents", fields: [locationId], references: [id])
+  property Property? @relation("PropertyIncidents", fields: [propertyId], references: [id])
+  reporter User     @relation(fields: [reportedBy], references: [id])
+  closer   User?    @relation("IncidentCloser", fields: [closedBy], references: [id])
+  unit     Unit?    @relation("UnitIncidents", fields: [unitId], references: [id])
+}
+
+// ---------------------------------------------------------------------------
+// Task
+// ---------------------------------------------------------------------------
+
+model Task {
+  id                  String     @id @default(cuid())
+  title               String
+  description         String?
+  status              TaskStatus @default(PENDING)
+  priority            Priority   @default(MEDIUM)
+  assignedTo          String
+  propertyId          String?
+  dueAt               DateTime?
+  completedAt         DateTime?
+  scheduledReminder   DateTime?
+  reminderIntervalMin Int?
+  createdAt           DateTime   @default(now())
+  updatedAt           DateTime   @updatedAt
+
+  assignee User      @relation(fields: [assignedTo], references: [id])
+  property Property? @relation("PropertyTasks", fields: [propertyId], references: [id])
+}
+
+// ---------------------------------------------------------------------------
+// Shift & GPS
+// ---------------------------------------------------------------------------
+
+model Shift {
+  id         String      @id @default(cuid())
+  userId     String
+  propertyId String
+  startedAt  DateTime    @default(now())
+  endedAt    DateTime?
+  startLat   Float?
+  startLng   Float?
+  endLat     Float?
+  endLng     Float?
+  status     ShiftStatus @default(ACTIVE)
+
+  user     User      @relation(fields: [userId], references: [id])
+  property Property  @relation(fields: [propertyId], references: [id])
+  gpsLogs  GpsLog[]
+  scanLogs ScanLog[]
+}
+
+model GpsLog {
+  id        String   @id @default(cuid())
+  userId    String
+  shiftId   String?
+  lat       Float
+  lng       Float
+  accuracy  Float?
+  timestamp DateTime @default(now())
+
+  user  User   @relation(fields: [userId], references: [id])
+  shift Shift? @relation(fields: [shiftId], references: [id])
+}
+
+// ---------------------------------------------------------------------------
+// Property Damage Report
+// ---------------------------------------------------------------------------
+
+model PropertyDamageReport {
+  id                       String             @id @default(cuid())
+  propertyId               String
+  reportedBy               String
+  title                    String
+  description              String
+  itemsDamaged             String?
+  location                 String?
+  witnessName              String?
+  witnessContact           String?
+  emergencyServicesCalled  Boolean            @default(false)
+  emergencyServicesDetails String?
+  actionsTaken             String?
+  photoUrls                String?
+  status                   DamageReportStatus @default(OPEN)
+  createdAt                DateTime           @default(now())
+  updatedAt                DateTime           @updatedAt
+
+  property Property @relation(fields: [propertyId], references: [id])
+  reporter User     @relation("DamageReporter", fields: [reportedBy], references: [id])
+}
+
+// ---------------------------------------------------------------------------
+// Report Distribution
+// ---------------------------------------------------------------------------
+
+model ReportDistribution {
+  id             String          @id @default(cuid())
+  reportType     String
+  propertyId     String
+  recipientEmail String
+  frequency      ReportFrequency @default(DAILY)
+  scheduledHour  Int             @default(4)
+  lastSentAt     DateTime?
+  active         Boolean         @default(true)
+
+  property Property @relation(fields: [propertyId], references: [id])
+}
+
+// ---------------------------------------------------------------------------
+// Parking Module
+// ---------------------------------------------------------------------------
+
+model Vehicle {
+  id           String    @id @default(cuid())
+  propertyId   String
+  licensePlate String
+  make         String?
+  model        String?
+  color        String?
+  ownerName    String?
+  ownerUnit    String?
+  permitNumber String?
+  permitExpiry DateTime?
+  active       Boolean   @default(true)
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+
+  property   Property           @relation(fields: [propertyId], references: [id])
+  violations ParkingViolation[]
+  permits    ParkingPermit[]
+}
+
+model ParkingViolation {
+  id            String                 @id @default(cuid())
+  propertyId    String
+  vehicleId     String?
+  licensePlate  String
+  violationType ViolationType
+  description   String?
+  photoUrl      String?
+  lat           Float?
+  lng           Float?
+  reportedBy    String
+  status        ParkingViolationStatus @default(OPEN)
+  createdAt     DateTime               @default(now())
+  updatedAt     DateTime               @updatedAt
+
+  property Property @relation(fields: [propertyId], references: [id])
+  vehicle  Vehicle? @relation(fields: [vehicleId], references: [id])
+  reporter User     @relation("ViolationReporter", fields: [reportedBy], references: [id])
+}
+
+model ParkingPermit {
+  id         String            @id @default(cuid())
+  propertyId String
+  vehicleId  String
+  type       ParkingPermitType @default(RESIDENT)
+  startDate  DateTime
+  endDate    DateTime?
+  issuedBy   String
+  active     Boolean           @default(true)
+
+  property Property @relation(fields: [propertyId], references: [id])
+  vehicle  Vehicle  @relation(fields: [vehicleId], references: [id])
+  issuer   User     @relation(fields: [issuedBy], references: [id])
 }

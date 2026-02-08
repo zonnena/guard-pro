@@ -31,7 +31,19 @@ export default function LoginPage() {
         return;
       }
 
-      router.push("/dashboard");
+      // Fetch session to check role and redirect accordingly
+      const sessionRes = await fetch("/api/auth/session");
+      const session = await sessionRes.json();
+      const role = session?.user?.role;
+
+      // Set role cookie for middleware (Edge Runtime can't decrypt NextAuth JWE)
+      document.cookie = `guardpro-role=${role || "USER"}; path=/; max-age=${30 * 24 * 60 * 60}; samesite=lax`;
+
+      if (role === "GUARD") {
+        router.push("/officer");
+      } else {
+        router.push("/dashboard");
+      }
       router.refresh();
     } catch {
       setError("Something went wrong. Please try again.");
