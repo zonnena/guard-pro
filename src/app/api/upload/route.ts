@@ -41,6 +41,21 @@ export async function POST(request: NextRequest) {
       );
     }
 
+    // Validate actual file content via magic bytes
+    const header = Buffer.from(await file.slice(0, 8).arrayBuffer());
+    const isRealImage =
+      header.slice(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])) || // PNG
+      (header[0] === 0xff && header[1] === 0xd8) || // JPEG
+      header.slice(0, 4).equals(Buffer.from("GIF8")) || // GIF
+      header.slice(0, 4).equals(Buffer.from("RIFF")) || // WEBP
+      (header[0] === 0x42 && header[1] === 0x4d); // BMP
+    if (!isRealImage) {
+      return NextResponse.json(
+        { error: "File content is not a valid image" },
+        { status: 400 }
+      );
+    }
+
     // Generate unique filename
     const ext = path.extname(file.name) || ".jpg";
     const filename = `${crypto.randomUUID()}${ext}`;

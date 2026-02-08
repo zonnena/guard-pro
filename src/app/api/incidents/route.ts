@@ -49,6 +49,14 @@ export async function POST(request: NextRequest) {
       );
     }
 
+    const validSeverities = ["LOW", "MEDIUM", "HIGH", "CRITICAL"];
+    if (!validSeverities.includes(severity)) {
+      return NextResponse.json(
+        { error: `Invalid severity. Must be one of: ${validSeverities.join(", ")}` },
+        { status: 400 }
+      );
+    }
+
     const incident = await prisma.incident.create({
       data: {
         title,

@@ -34,6 +34,14 @@ export async function POST(request: NextRequest) {
       );
     }
 
+    const validPriorities = ["LOW", "MEDIUM", "HIGH", "URGENT"];
+    if (!validPriorities.includes(priority)) {
+      return NextResponse.json(
+        { error: `Invalid priority. Must be one of: ${validPriorities.join(", ")}` },
+        { status: 400 }
+      );
+    }
+
     const user = await prisma.user.findUnique({
       where: { id: assignedTo },
     });
