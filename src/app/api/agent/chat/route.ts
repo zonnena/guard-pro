@@ -167,6 +167,56 @@ const GEMINI_TOOLS = [
         description: "Get a summary of parking violations, permits, and vehicles.",
         parameters: { type: SchemaType.OBJECT, properties: {}, required: [] },
       },
+      {
+        name: "analyze_patrol_coverage",
+        description:
+          "Analyze patrol coverage for a property: missed checkpoints, incomplete tours, scan gaps over 30 minutes, and coverage percentage.",
+        parameters: {
+          type: SchemaType.OBJECT,
+          properties: convertProperties({
+            propertyId: { type: "string", description: "Property ID to analyze. If omitted, analyzes all properties." },
+            hoursBack: { type: "number", description: "Hours to look back (default 24)." },
+          }),
+          required: [],
+        },
+      },
+      {
+        name: "get_guard_performance",
+        description:
+          "Get performance metrics for guards: total scans, avg scans per shift, incidents reported, tasks completed, patrol hours, and attendance.",
+        parameters: {
+          type: SchemaType.OBJECT,
+          properties: convertProperties({
+            guardId: { type: "string", description: "Specific guard ID. If omitted, returns metrics for all guards." },
+            daysBack: { type: "number", description: "Days to look back (default 7)." },
+          }),
+          required: [],
+        },
+      },
+      {
+        name: "get_shift_timeline",
+        description:
+          "Get a detailed chronological timeline for a specific shift: scans, GPS logs, incidents, shift start/end events.",
+        parameters: {
+          type: SchemaType.OBJECT,
+          properties: convertProperties({
+            shiftId: { type: "string", description: "The shift ID to get the timeline for." },
+          }),
+          required: ["shiftId"],
+        },
+      },
+      {
+        name: "detect_anomalies",
+        description:
+          "Detect security anomalies: long patrol gaps (>30min), rapid scans (<30s apart), abandoned shifts, off-hours activity, stale critical incidents.",
+        parameters: {
+          type: SchemaType.OBJECT,
+          properties: convertProperties({
+            hoursBack: { type: "number", description: "Hours to look back (default 24)." },
+          }),
+          required: [],
+        },
+      },
     ],
   },
 ];

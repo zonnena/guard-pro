@@ -231,6 +231,9 @@ export type TranslationKeys = {
   "agent.welcomeDescription": string;
   "agent.placeholder": string;
   "agent.disclaimer": string;
+  "agent.history": string;
+  "agent.noHistory": string;
+  "agent.newChat": string;
 };
 
 export type TranslationKey = keyof TranslationKeys;

@@ -231,4 +231,7 @@ export const en: TranslationKeys = {
   "agent.welcomeDescription": "Ask me about operations, incidents, guard activity, tasks, parking, or anything else. I can query your security data in real time.",
   "agent.placeholder": "Ask about operations, incidents, guards...",
   "agent.disclaimer": "AI responses are based on live system data. Always verify critical decisions.",
+  "agent.history": "History",
+  "agent.noHistory": "No previous conversations",
+  "agent.newChat": "New Chat",
 };

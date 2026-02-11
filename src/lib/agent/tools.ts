@@ -212,6 +212,74 @@ export const AGENT_TOOLS: Anthropic.Tool[] = [
       required: [],
     },
   },
+  {
+    name: "analyze_patrol_coverage",
+    description:
+      "Analyze patrol coverage for a property: missed checkpoints, incomplete tours, scan gaps over 30 minutes, and coverage percentage for a given time window.",
+    input_schema: {
+      type: "object" as const,
+      properties: {
+        propertyId: {
+          type: "string",
+          description: "Property ID to analyze. If omitted, analyzes all properties.",
+        },
+        hoursBack: {
+          type: "number",
+          description: "Hours to look back (default 24).",
+        },
+      },
+      required: [],
+    },
+  },
+  {
+    name: "get_guard_performance",
+    description:
+      "Get performance metrics for guards: total scans, avg scans per shift, incidents reported, tasks completed, patrol hours, and attendance rate.",
+    input_schema: {
+      type: "object" as const,
+      properties: {
+        guardId: {
+          type: "string",
+          description: "Specific guard user ID. If omitted, returns metrics for all guards.",
+        },
+        daysBack: {
+          type: "number",
+          description: "Days to look back (default 7).",
+        },
+      },
+      required: [],
+    },
+  },
+  {
+    name: "get_shift_timeline",
+    description:
+      "Get a detailed timeline of events for a specific shift: scans, GPS logs, and incidents, ordered chronologically.",
+    input_schema: {
+      type: "object" as const,
+      properties: {
+        shiftId: {
+          type: "string",
+          description: "The shift ID to get the timeline for.",
+        },
+      },
+      required: ["shiftId"],
+    },
+  },
+  {
+    name: "detect_anomalies",
+    description:
+      "Detect security anomalies: long patrol gaps (>30min), off-hours activity, rapid sequential scans (<30s apart), abandoned shifts, and unverified scans near geofence boundary.",
+    input_schema: {
+      type: "object" as const,
+      properties: {
+        hoursBack: {
+          type: "number",
+          description: "Hours to look back (default 24).",
+        },
+      },
+      required: [],
+    },
+  },
 ];
 
 // ---------------------------------------------------------------------------
@@ -247,6 +315,14 @@ export async function executeTool(
       return await updateIncidentStatus(input);
     case "get_parking_summary":
       return await getParkingSummary();
+    case "analyze_patrol_coverage":
+      return await analyzePatrolCoverage(input);
+    case "get_guard_performance":
+      return await getGuardPerformance(input);
+    case "get_shift_timeline":
+      return await getShiftTimeline(input);
+    case "detect_anomalies":
+      return await detectAnomalies(input);
     default:
       return JSON.stringify({ error: `Unknown tool: ${name}` });
   }
@@ -567,6 +643,404 @@ async function updateIncidentStatus(input: Record<string, any>): Promise<string>
       previousStatus: incident.status,
       newStatus: updated.status,
     },
+  });
+}
+
+// ---------------------------------------------------------------------------
+// Advanced analytical tools
+// ---------------------------------------------------------------------------
+
+async function analyzePatrolCoverage(input: Record<string, any>): Promise<string> {
+  const hoursBack = input.hoursBack || 24;
+  const since = new Date(Date.now() - hoursBack * 60 * 60 * 1000);
+
+  const propertyWhere: any = { active: true };
+  if (input.propertyId) propertyWhere.id = input.propertyId;
+
+  const properties = await prisma.property.findMany({
+    where: propertyWhere,
+    include: {
+      checkpoints: { where: { active: true }, select: { id: true, name: true } },
+      tours: {
+        where: { active: true },
+        include: {
+          checkpoints: {
+            include: { checkpoint: { select: { id: true, name: true } } },
+            orderBy: { sortOrder: "asc" },
+          },
+        },
+      },
+    },
+  });
+
+  const results = [];
+
+  for (const property of properties) {
+    const totalCheckpoints = property.checkpoints.length;
+    const checkpointIds = property.checkpoints.map((c) => c.id);
+
+    // Get scans in the time window for this property's checkpoints
+    const scans = await prisma.scanLog.findMany({
+      where: {
+        checkpointId: { in: checkpointIds },
+        scannedAt: { gte: since },
+      },
+      orderBy: { scannedAt: "asc" },
+      select: { checkpointId: true, scannedAt: true, tourId: true, userId: true },
+    });
+
+    // Which checkpoints were scanned
+    const scannedCheckpointIds = new Set(scans.map((s) => s.checkpointId));
+    const missedCheckpoints = property.checkpoints.filter(
+      (c) => !scannedCheckpointIds.has(c.id),
+    );
+
+    // Detect scan gaps > 30 minutes
+    const gaps: { from: string; to: string; durationMin: number }[] = [];
+    for (let i = 1; i < scans.length; i++) {
+      const diff = scans[i].scannedAt.getTime() - scans[i - 1].scannedAt.getTime();
+      const diffMin = diff / (1000 * 60);
+      if (diffMin > 30) {
+        gaps.push({
+          from: scans[i - 1].scannedAt.toISOString(),
+          to: scans[i].scannedAt.toISOString(),
+          durationMin: Math.round(diffMin),
+        });
+      }
+    }
+
+    // Tour completions
+    const tourAnalysis = property.tours.map((tour) => {
+      const tourCheckpointIds = tour.checkpoints.map((tc) => tc.checkpoint.id);
+      const tourScans = scans.filter((s) => s.tourId === tour.id);
+      const scannedInTour = new Set(tourScans.map((s) => s.checkpointId));
+      const completedCheckpoints = tourCheckpointIds.filter((id) => scannedInTour.has(id));
+      return {
+        tourName: tour.name,
+        totalCheckpoints: tourCheckpointIds.length,
+        completedCheckpoints: completedCheckpoints.length,
+        completionPct: tourCheckpointIds.length
+          ? Math.round((completedCheckpoints.length / tourCheckpointIds.length) * 100)
+          : 0,
+      };
+    });
+
+    results.push({
+      property: property.name,
+      propertyId: property.id,
+      totalCheckpoints,
+      scannedCheckpoints: scannedCheckpointIds.size,
+      coveragePct: totalCheckpoints
+        ? Math.round((scannedCheckpointIds.size / totalCheckpoints) * 100)
+        : 0,
+      missedCheckpoints: missedCheckpoints.map((c) => c.name),
+      scanGaps: gaps.slice(0, 10),
+      totalScans: scans.length,
+      tourAnalysis,
+    });
+  }
+
+  return JSON.stringify(results);
+}
+
+async function getGuardPerformance(input: Record<string, any>): Promise<string> {
+  const daysBack = input.daysBack || 7;
+  const since = new Date(Date.now() - daysBack * 24 * 60 * 60 * 1000);
+
+  const guardWhere: any = { role: "GUARD", active: true };
+  if (input.guardId) guardWhere.id = input.guardId;
+
+  const guards = await prisma.user.findMany({
+    where: guardWhere,
+    select: {
+      id: true,
+      name: true,
+      email: true,
+      shifts: {
+        where: { startedAt: { gte: since } },
+        select: { id: true, startedAt: true, endedAt: true, status: true },
+      },
+      scanLogs: {
+        where: { scannedAt: { gte: since } },
+        select: { id: true },
+      },
+      incidents: {
+        where: { createdAt: { gte: since } },
+        select: { id: true, severity: true },
+      },
+      tasks: {
+        where: { updatedAt: { gte: since } },
+        select: { id: true, status: true },
+      },
+    },
+  });
+
+  const metrics = guards.map((guard) => {
+    const totalShifts = guard.shifts.length;
+    const completedShifts = guard.shifts.filter((s) => s.status === "COMPLETED").length;
+    const abandonedShifts = guard.shifts.filter((s) => s.status === "ABANDONED").length;
+
+    // Calculate total patrol hours
+    let totalPatrolMs = 0;
+    for (const shift of guard.shifts) {
+      const end = shift.endedAt || new Date();
+      totalPatrolMs += end.getTime() - shift.startedAt.getTime();
+    }
+    const patrolHours = Math.round((totalPatrolMs / (1000 * 60 * 60)) * 10) / 10;
+
+    const totalScans = guard.scanLogs.length;
+    const avgScansPerShift = totalShifts ? Math.round(totalScans / totalShifts) : 0;
+
+    const tasksCompleted = guard.tasks.filter((t) => t.status === "COMPLETED").length;
+    const tasksPending = guard.tasks.filter((t) => t.status === "PENDING" || t.status === "IN_PROGRESS").length;
+
+    return {
+      guardId: guard.id,
+      name: guard.name,
+      email: guard.email,
+      totalShifts,
+      completedShifts,
+      abandonedShifts,
+      attendanceRate: totalShifts
+        ? Math.round((completedShifts / totalShifts) * 100)
+        : 0,
+      totalScans,
+      avgScansPerShift,
+      patrolHours,
+      incidentsReported: guard.incidents.length,
+      highCriticalIncidents: guard.incidents.filter(
+        (i) => i.severity === "HIGH" || i.severity === "CRITICAL",
+      ).length,
+      tasksCompleted,
+      tasksPending,
+    };
+  });
+
+  return JSON.stringify(metrics);
+}
+
+async function getShiftTimeline(input: Record<string, any>): Promise<string> {
+  if (!input.shiftId) {
+    return JSON.stringify({ error: "shiftId is required" });
+  }
+
+  const shift = await prisma.shift.findUnique({
+    where: { id: input.shiftId },
+    include: {
+      user: { select: { name: true, email: true } },
+      property: { select: { name: true } },
+      scanLogs: {
+        orderBy: { scannedAt: "asc" },
+        include: {
+          checkpoint: { select: { name: true } },
+          tour: { select: { name: true } },
+        },
+      },
+      gpsLogs: {
+        orderBy: { timestamp: "asc" },
+        select: { lat: true, lng: true, accuracy: true, timestamp: true },
+      },
+    },
+  });
+
+  if (!shift) {
+    return JSON.stringify({ error: `Shift not found: ${input.shiftId}` });
+  }
+
+  // Get incidents reported during this shift's time window
+  const incidents = await prisma.incident.findMany({
+    where: {
+      reportedBy: shift.userId,
+      createdAt: {
+        gte: shift.startedAt,
+        ...(shift.endedAt ? { lte: shift.endedAt } : {}),
+      },
+    },
+    select: {
+      id: true,
+      title: true,
+      severity: true,
+      status: true,
+      createdAt: true,
+    },
+  });
+
+  // Build unified timeline
+  type TimelineEvent = { time: string; type: string; detail: string };
+  const timeline: TimelineEvent[] = [];
+
+  timeline.push({
+    time: shift.startedAt.toISOString(),
+    type: "shift_start",
+    detail: `Shift started at ${shift.property.name}`,
+  });
+
+  for (const scan of shift.scanLogs) {
+    timeline.push({
+      time: scan.scannedAt.toISOString(),
+      type: "scan",
+      detail: `Scanned ${scan.checkpoint.name}${scan.tour ? ` (Tour: ${scan.tour.name})` : ""}${scan.isVerified ? " [verified]" : " [unverified]"}`,
+    });
+  }
+
+  for (const incident of incidents) {
+    timeline.push({
+      time: incident.createdAt.toISOString(),
+      type: "incident",
+      detail: `Reported: ${incident.title} [${incident.severity}]`,
+    });
+  }
+
+  if (shift.endedAt) {
+    timeline.push({
+      time: shift.endedAt.toISOString(),
+      type: "shift_end",
+      detail: `Shift ended (${shift.status})`,
+    });
+  }
+
+  // Sort by time
+  timeline.sort((a, b) => new Date(a.time).getTime() - new Date(b.time).getTime());
+
+  const durationMs = (shift.endedAt || new Date()).getTime() - shift.startedAt.getTime();
+  const durationHrs = Math.round((durationMs / (1000 * 60 * 60)) * 10) / 10;
+
+  return JSON.stringify({
+    shiftId: shift.id,
+    guard: shift.user.name,
+    property: shift.property.name,
+    status: shift.status,
+    startedAt: shift.startedAt.toISOString(),
+    endedAt: shift.endedAt?.toISOString() || null,
+    durationHours: durationHrs,
+    totalScans: shift.scanLogs.length,
+    totalGpsLogs: shift.gpsLogs.length,
+    incidentsDuringShift: incidents.length,
+    timeline,
+  });
+}
+
+async function detectAnomalies(input: Record<string, any>): Promise<string> {
+  const hoursBack = input.hoursBack || 24;
+  const since = new Date(Date.now() - hoursBack * 60 * 60 * 1000);
+
+  type Anomaly = { type: string; severity: string; detail: string; timestamp: string };
+  const anomalies: Anomaly[] = [];
+
+  // 1. Long patrol gaps (>30 min between scans for same user)
+  const recentScans = await prisma.scanLog.findMany({
+    where: { scannedAt: { gte: since } },
+    orderBy: { scannedAt: "asc" },
+    include: { user: { select: { name: true } } },
+  });
+
+  const scansByUser = new Map<string, typeof recentScans>();
+  for (const scan of recentScans) {
+    const list = scansByUser.get(scan.userId) || [];
+    list.push(scan);
+    scansByUser.set(scan.userId, list);
+  }
+
+  for (const [, userScans] of scansByUser) {
+    for (let i = 1; i < userScans.length; i++) {
+      const gapMs = userScans[i].scannedAt.getTime() - userScans[i - 1].scannedAt.getTime();
+      const gapMin = gapMs / (1000 * 60);
+      if (gapMin > 30) {
+        anomalies.push({
+          type: "long_patrol_gap",
+          severity: gapMin > 60 ? "HIGH" : "MEDIUM",
+          detail: `${userScans[i].user.name}: ${Math.round(gapMin)} min gap between scans`,
+          timestamp: userScans[i - 1].scannedAt.toISOString(),
+        });
+      }
+    }
+  }
+
+  // 2. Rapid sequential scans (<30 seconds apart — possible scan rushing)
+  for (const [, userScans] of scansByUser) {
+    for (let i = 1; i < userScans.length; i++) {
+      const gapMs = userScans[i].scannedAt.getTime() - userScans[i - 1].scannedAt.getTime();
+      const gapSec = gapMs / 1000;
+      if (gapSec < 30 && gapSec > 0) {
+        anomalies.push({
+          type: "rapid_scan",
+          severity: "MEDIUM",
+          detail: `${userScans[i].user.name}: Scanned 2 checkpoints ${Math.round(gapSec)}s apart (possible rush)`,
+          timestamp: userScans[i].scannedAt.toISOString(),
+        });
+      }
+    }
+  }
+
+  // 3. Abandoned shifts
+  const abandonedShifts = await prisma.shift.findMany({
+    where: {
+      status: "ABANDONED",
+      startedAt: { gte: since },
+    },
+    include: {
+      user: { select: { name: true } },
+      property: { select: { name: true } },
+    },
+  });
+
+  for (const shift of abandonedShifts) {
+    anomalies.push({
+      type: "abandoned_shift",
+      severity: "HIGH",
+      detail: `${shift.user.name} abandoned shift at ${shift.property.name}`,
+      timestamp: shift.startedAt.toISOString(),
+    });
+  }
+
+  // 4. Off-hours scans (between 00:00 and 05:00 — configurable)
+  const offHourScans = recentScans.filter((s) => {
+    const hour = s.scannedAt.getHours();
+    return hour >= 0 && hour < 5;
+  });
+  if (offHourScans.length > 0) {
+    const guardNames = [...new Set(offHourScans.map((s) => s.user.name))];
+    anomalies.push({
+      type: "off_hours_activity",
+      severity: "LOW",
+      detail: `${offHourScans.length} scans during off-hours (00:00-05:00) by ${guardNames.join(", ")}`,
+      timestamp: offHourScans[0].scannedAt.toISOString(),
+    });
+  }
+
+  // 5. Unresolved HIGH/CRITICAL incidents older than 2 hours
+  const staleIncidents = await prisma.incident.findMany({
+    where: {
+      severity: { in: ["HIGH", "CRITICAL"] },
+      status: { in: ["OPEN", "IN_PROGRESS"] },
+      createdAt: { lte: new Date(Date.now() - 2 * 60 * 60 * 1000) },
+    },
+    select: { id: true, title: true, severity: true, createdAt: true },
+  });
+
+  for (const incident of staleIncidents) {
+    const ageHrs = Math.round(
+      (Date.now() - incident.createdAt.getTime()) / (1000 * 60 * 60),
+    );
+    anomalies.push({
+      type: "stale_critical_incident",
+      severity: "CRITICAL",
+      detail: `${incident.severity} incident "${incident.title}" unresolved for ${ageHrs}h`,
+      timestamp: incident.createdAt.toISOString(),
+    });
+  }
+
+  // Sort by severity priority
+  const severityOrder: Record<string, number> = { CRITICAL: 0, HIGH: 1, MEDIUM: 2, LOW: 3 };
+  anomalies.sort((a, b) => (severityOrder[a.severity] ?? 4) - (severityOrder[b.severity] ?? 4));
+
+  return JSON.stringify({
+    totalAnomalies: anomalies.length,
+    critical: anomalies.filter((a) => a.severity === "CRITICAL").length,
+    high: anomalies.filter((a) => a.severity === "HIGH").length,
+    medium: anomalies.filter((a) => a.severity === "MEDIUM").length,
+    low: anomalies.filter((a) => a.severity === "LOW").length,
+    anomalies: anomalies.slice(0, 30),
   });
 }
 

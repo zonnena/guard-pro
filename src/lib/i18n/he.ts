@@ -231,4 +231,7 @@ export const he: TranslationKeys = {
   "agent.welcomeDescription": "שאל אותי על פעילות, אירועים, מאבטחים, משימות, חנייה או כל דבר אחר. אני יכול לשלוף נתונים מהמערכת בזמן אמת.",
   "agent.placeholder": "שאל על פעילות, אירועים, מאבטחים...",
   "agent.disclaimer": "תשובות AI מבוססות על נתוני מערכת חיים. תמיד אמת החלטות קריטיות.",
+  "agent.history": "היסטוריה",
+  "agent.noHistory": "אין שיחות קודמות",
+  "agent.newChat": "שיחה חדשה",
 };
