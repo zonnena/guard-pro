@@ -26,6 +26,7 @@ import {
   Activity,
   FileText,
   Car,
+  Sparkles,
 } from "lucide-react";
 import { canAccess, type Role } from "@/lib/roles";
 import type { TranslationKey } from "@/lib/i18n/types";
@@ -47,6 +48,7 @@ const navLinks: {
   { href: "/dashboard/reports", labelKey: "nav.reports", icon: FileText },
   { href: "/dashboard/parking", labelKey: "nav.parking", icon: Car },
   { href: "/dashboard/guards", labelKey: "nav.guards", icon: Users },
+  { href: "/dashboard/agent", labelKey: "nav.agent", icon: Sparkles },
 ];
 
 export default function DashboardLayout({

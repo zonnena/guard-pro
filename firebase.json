@@ -1,0 +1,18 @@
+{
+  "hosting": {
+    "public": "public-firebase",
+    "ignore": ["firebase.json", "**/.*", "**/node_modules/**"],
+    "redirects": [
+      {
+        "source": "/",
+        "destination": "https://guard-pro-web-production.up.railway.app",
+        "type": 302
+      },
+      {
+        "source": "/:path*",
+        "destination": "https://guard-pro-web-production.up.railway.app/:path*",
+        "type": 302
+      }
+    ]
+  }
+}

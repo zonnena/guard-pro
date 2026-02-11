@@ -43,7 +43,7 @@ export default function AcceptInvitationForm({
     setLoading(true);
 
     try {
-      const res = await fetch(`/api/invitations/${token}/accept`, {
+      const res = await fetch(`/api/invitations/accept/${token}`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ name: name.trim(), password }),

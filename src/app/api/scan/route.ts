@@ -44,6 +44,12 @@ export async function POST(request: NextRequest) {
       const { userId, tourId, checkpointId, latitude, longitude, notes, shiftId, deviceId } = item;
 
       if (!userId || !checkpointId) {
+        if (!Array.isArray(body)) {
+          return NextResponse.json(
+            { error: "Missing required fields: userId, checkpointId" },
+            { status: 400 }
+          );
+        }
         continue;
       }
 

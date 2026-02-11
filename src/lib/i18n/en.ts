@@ -221,4 +221,14 @@ export const en: TranslationKeys = {
   "roles.supervisor": "Supervisor",
   "roles.propertyAdmin": "Property Admin",
   "roles.guard": "Guard",
+
+  // AI Agent
+  "nav.agent": "AI Agent",
+  "agent.title": "AI Security Assistant",
+  "agent.thinking": "Thinking...",
+  "agent.ready": "Ready to help",
+  "agent.welcomeTitle": "AI Security Assistant",
+  "agent.welcomeDescription": "Ask me about operations, incidents, guard activity, tasks, parking, or anything else. I can query your security data in real time.",
+  "agent.placeholder": "Ask about operations, incidents, guards...",
+  "agent.disclaimer": "AI responses are based on live system data. Always verify critical decisions.",
 };

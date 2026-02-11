@@ -221,6 +221,16 @@ export type TranslationKeys = {
   "roles.supervisor": string;
   "roles.propertyAdmin": string;
   "roles.guard": string;
+
+  // AI Agent
+  "nav.agent": string;
+  "agent.title": string;
+  "agent.thinking": string;
+  "agent.ready": string;
+  "agent.welcomeTitle": string;
+  "agent.welcomeDescription": string;
+  "agent.placeholder": string;
+  "agent.disclaimer": string;
 };
 
 export type TranslationKey = keyof TranslationKeys;

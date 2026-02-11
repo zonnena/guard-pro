@@ -64,6 +64,12 @@ export async function POST(request: NextRequest) {
       } = item;
 
       if (!title || !description || !severity || !reportedBy) {
+        if (!Array.isArray(body)) {
+          return NextResponse.json(
+            { error: "Missing required fields: title, description, severity, reportedBy" },
+            { status: 400 }
+          );
+        }
         continue;
       }
 

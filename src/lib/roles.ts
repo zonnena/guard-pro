@@ -14,6 +14,7 @@ export const NAV_PERMISSIONS: Record<string, Role[]> = {
   "/dashboard/reports": ["ADMIN", "SUPERVISOR", "PROPERTY_ADMIN"],
   "/dashboard/parking": ["ADMIN", "SUPERVISOR", "PROPERTY_ADMIN"],
   "/dashboard/guards": ["ADMIN", "SUPERVISOR"],
+  "/dashboard/agent": ["ADMIN", "SUPERVISOR"],
 };
 
 export function canAccess(role: Role, path: string): boolean {
