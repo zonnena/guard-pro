@@ -14,6 +14,7 @@ import {
 import TourCompletionChart from "@/components/analytics/TourCompletionChart";
 import ScansPerHourChart from "@/components/analytics/ScansPerHourChart";
 import IncidentTrendsChart from "@/components/analytics/IncidentTrendsChart";
+import InsightsCard from "@/components/agent/InsightsCard";
 import { prisma } from "@/lib/db";
 
 function getRelativeTime(date: Date): string {
@@ -171,6 +172,9 @@ export default async function DashboardPage() {
           );
         })}
       </div>
+
+      {/* AI Security Briefing */}
+      <InsightsCard />
 
       {/* Bottom Grid: Recent Activity + Tour Completion Chart */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">

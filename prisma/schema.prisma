@@ -228,6 +228,7 @@ model User {
   reportedViolations ParkingViolation[]     @relation("ViolationReporter")
   invitationsSent    Invitation[]
   agentConversations AgentConversation[]
+  agentAuditLogs     AgentAuditLog[]
 }
 
 // ---------------------------------------------------------------------------
@@ -575,4 +576,18 @@ model AgentMessage {
   createdAt      DateTime @default(now())
 
   conversation AgentConversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+}
+
+model AgentAuditLog {
+  id             String   @id @default(cuid())
+  userId         String
+  conversationId String?
+  toolName       String
+  toolInput      String   // JSON stringified input
+  toolOutput     String?  // JSON stringified output (truncated)
+  durationMs     Int
+  success        Boolean  @default(true)
+  createdAt      DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id])
 }

@@ -8,9 +8,30 @@ import {
 } from "@google/generative-ai";
 import { auth } from "@/lib/auth";
 import { executeTool } from "@/lib/agent/tools";
-import { AGENT_SYSTEM_PROMPT } from "@/lib/agent/system-prompt";
+import { buildSystemPrompt } from "@/lib/agent/system-prompt";
+import { prisma } from "@/lib/db";
+import { eventBus } from "@/lib/event-emitter";
 
 const MAX_TOOL_ROUNDS = 10;
+
+// ---------------------------------------------------------------------------
+// In-memory rate limiter: 10 requests per minute per user
+// ---------------------------------------------------------------------------
+const rateLimitMap = new Map<string, { count: number; resetAt: number }>();
+const RATE_LIMIT = 10;
+const RATE_WINDOW_MS = 60_000;
+
+function checkRateLimit(userId: string): boolean {
+  const now = Date.now();
+  const entry = rateLimitMap.get(userId);
+  if (!entry || now > entry.resetAt) {
+    rateLimitMap.set(userId, { count: 1, resetAt: now + RATE_WINDOW_MS });
+    return true;
+  }
+  if (entry.count >= RATE_LIMIT) return false;
+  entry.count++;
+  return true;
+}
 
 // ---------------------------------------------------------------------------
 // Convert Anthropic-style tool schemas to Gemini FunctionDeclarations
@@ -217,6 +238,20 @@ const GEMINI_TOOLS = [
           required: [],
         },
       },
+      {
+        name: "broadcast_alert",
+        description:
+          "Broadcast a real-time alert to the security monitor dashboard. Use this when you detect critical anomalies or want to notify all supervisors immediately.",
+        parameters: {
+          type: SchemaType.OBJECT,
+          properties: convertProperties({
+            title: { type: "string", description: "Alert title." },
+            message: { type: "string", description: "Alert message body." },
+            severity: { type: "string", enum: ["LOW", "MEDIUM", "HIGH", "CRITICAL"], description: "Alert severity." },
+          }),
+          required: ["title", "message", "severity"],
+        },
+      },
     ],
   },
 ];
@@ -234,12 +269,22 @@ export async function POST(request: NextRequest) {
       headers: { "Content-Type": "application/json" },
     });
   }
+
+  const userId = session.user.id!;
   const role = (session.user as { role?: string }).role;
   if (role !== "ADMIN" && role !== "SUPERVISOR") {
     return new Response(JSON.stringify({ error: "Forbidden" }), {
       status: 403,
       headers: { "Content-Type": "application/json" },
     });
+  }
+
+  // Rate limiting
+  if (!checkRateLimit(userId)) {
+    return new Response(
+      JSON.stringify({ error: "Rate limit exceeded. Please wait a moment." }),
+      { status: 429, headers: { "Content-Type": "application/json" } },
+    );
   }
 
   const apiKey = process.env.GEMINI_API_KEY;
@@ -267,15 +312,30 @@ export async function POST(request: NextRequest) {
     );
   }
 
+  // Build context-aware system prompt
+  const userInfo = session.user as {
+    name?: string;
+    role?: string;
+    companyId?: string;
+    propertyId?: string;
+    locale?: string;
+  };
+  const systemPrompt = buildSystemPrompt({
+    userName: userInfo.name || "User",
+    userRole: userInfo.role || "ADMIN",
+    companyId: userInfo.companyId || null,
+    propertyId: userInfo.propertyId || null,
+    locale: userInfo.locale || "en",
+  });
+
   const genAI = new GoogleGenerativeAI(apiKey);
   const model = genAI.getGenerativeModel({
     model: "gemini-2.0-flash",
-    systemInstruction: AGENT_SYSTEM_PROMPT,
+    systemInstruction: systemPrompt,
     tools: GEMINI_TOOLS,
   });
 
   // Convert messages to Gemini Content format
-  // Separate last user message from history
   const lastMessage = body.messages[body.messages.length - 1];
   const historyMessages = body.messages.slice(0, -1);
 
@@ -333,8 +393,41 @@ export async function POST(request: NextRequest) {
             // Notify client
             await sendEvent("tool_start", { name: fnName, input: fnArgs });
 
-            // Execute tool
-            const toolResult = await executeTool(fnName, fnArgs);
+            // Execute tool with timing
+            const startMs = Date.now();
+            let toolResult: string;
+            let success = true;
+
+            // Handle broadcast_alert locally (needs eventBus access)
+            if (fnName === "broadcast_alert") {
+              toolResult = handleBroadcastAlert(fnArgs, userId);
+            } else {
+              toolResult = await executeTool(fnName, fnArgs);
+            }
+
+            const durationMs = Date.now() - startMs;
+
+            // Check for errors
+            try {
+              const parsed = JSON.parse(toolResult);
+              if (parsed.error) success = false;
+            } catch {
+              // not JSON — that's fine
+            }
+
+            // Audit log (fire-and-forget)
+            prisma.agentAuditLog
+              .create({
+                data: {
+                  user: { connect: { id: userId } },
+                  toolName: fnName,
+                  toolInput: JSON.stringify(fnArgs).slice(0, 2000),
+                  toolOutput: toolResult.slice(0, 4000),
+                  durationMs,
+                  success,
+                },
+              })
+              .catch((e) => console.error("[agent/audit] Log failed:", e));
 
             // Summarize for client
             let summary: string;
@@ -357,7 +450,6 @@ export async function POST(request: NextRequest) {
             await sendEvent("tool_end", { name: fnName, summary });
 
             // Build function response part
-            // Gemini requires response to be a plain object (not array)
             let responseData: Record<string, unknown>;
             try {
               const parsed = JSON.parse(toolResult);
@@ -407,4 +499,36 @@ export async function POST(request: NextRequest) {
       Connection: "keep-alive",
     },
   });
+}
+
+// ---------------------------------------------------------------------------
+// broadcast_alert tool handler (needs eventBus + userId from route scope)
+// ---------------------------------------------------------------------------
+
+function handleBroadcastAlert(
+  input: Record<string, unknown>,
+  triggeredBy: string,
+): string {
+  const title = input.title as string;
+  const message = input.message as string;
+  const severity = input.severity as string;
+
+  if (!title || !message || !severity) {
+    return JSON.stringify({ error: "title, message, and severity are required" });
+  }
+
+  const alert = {
+    id: `agent-alert-${Date.now()}`,
+    type: "agent_alert",
+    title,
+    message,
+    severity,
+    triggeredBy,
+    timestamp: new Date().toISOString(),
+  };
+
+  // Broadcast to all SSE listeners
+  eventBus.emit("agent:alert", alert);
+
+  return JSON.stringify({ success: true, alert });
 }

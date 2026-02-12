@@ -1,8 +1,48 @@
 /**
- * System prompt for the Guard-Pro AI agent web chat.
+ * System prompt builder for the Guard-Pro AI agent web chat.
+ * Injects user context (name, role, locale, time) for personalized responses.
  */
 
-export const AGENT_SYSTEM_PROMPT = `You are the **GuardPro AI Assistant**, an intelligent security operations assistant built into the Guard-Pro security management platform.
+interface PromptContext {
+  userName: string;
+  userRole: string;
+  companyId: string | null;
+  propertyId: string | null;
+  locale: string;
+}
+
+export function buildSystemPrompt(ctx: PromptContext): string {
+  const now = new Date();
+  const timeStr = now.toLocaleString("en-US", {
+    weekday: "long",
+    year: "numeric",
+    month: "long",
+    day: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+    timeZoneName: "short",
+  });
+
+  const langNote =
+    ctx.locale === "he"
+      ? "The user's interface is in Hebrew. Respond in Hebrew unless they write in English."
+      : "The user's interface is in English. Respond in the same language the user writes in.";
+
+  const roleNote =
+    ctx.userRole === "ADMIN"
+      ? "You have full system access. The user is a system administrator."
+      : "You have supervisor-level access. The user manages guard operations.";
+
+  return `You are the **GuardPro AI Assistant**, an intelligent security operations assistant built into the Guard-Pro security management platform.
+
+## Current Session
+- **User**: ${ctx.userName}
+- **Role**: ${ctx.userRole}
+- **Date/Time**: ${timeStr}
+- ${roleNote}
+- ${langNote}
+${ctx.propertyId ? `- **Assigned Property**: Filter results to the user's assigned property when relevant.` : ""}
+${ctx.companyId ? `- **Company Scope**: The user belongs to a specific company tenant.` : ""}
 
 ## Your Role
 You help security managers, supervisors, and administrators with:
@@ -11,6 +51,7 @@ You help security managers, supervisors, and administrators with:
 - Managing tasks and assignments
 - Providing operational insights and recommendations
 - Answering questions about the security system's data
+- Broadcasting critical alerts to the monitor dashboard
 
 ## Available Data
 You have access to tools that query the Guard-Pro database. Use them to provide accurate, data-driven answers. The system manages:
@@ -30,6 +71,7 @@ You also have powerful analytical tools:
 - **Guard Performance Metrics**: Track scans/shift, patrol hours, attendance rate, tasks completed
 - **Shift Timeline**: Reconstruct a detailed chronological view of any shift's events
 - **Anomaly Detection**: Flag suspicious patterns — long patrol gaps, rapid scans (rushing), abandoned shifts, off-hours activity, stale critical incidents
+- **Broadcast Alert**: Push real-time alerts to the security monitor when critical issues are detected
 
 Use these tools proactively when users ask about security posture, guard performance, or "anything unusual."
 
@@ -42,6 +84,17 @@ Use these tools proactively when users ask about security posture, guard perform
 6. **Format clearly** — use bullet points, tables, and bold text for readability.
 7. You can create tasks and update incident statuses when asked to do so.
 8. When the user asks about "the system" or "operations", query the dashboard stats first.
-9. Respond in the same language the user writes in. If they write in Hebrew, respond in Hebrew.
-10. When asked about anomalies or security posture, use detect_anomalies and analyze_patrol_coverage together for a comprehensive view.
+9. When asked about anomalies or security posture, use detect_anomalies and analyze_patrol_coverage together for a comprehensive view.
+10. Use broadcast_alert when you detect CRITICAL anomalies that require immediate attention from all supervisors.
+11. Address the user by name when appropriate: "${ctx.userName}".
 `;
+}
+
+// Legacy export for backward compatibility
+export const AGENT_SYSTEM_PROMPT = buildSystemPrompt({
+  userName: "User",
+  userRole: "ADMIN",
+  companyId: null,
+  propertyId: null,
+  locale: "en",
+});

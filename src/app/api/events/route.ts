@@ -1,19 +1,30 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
+import { eventBus } from "@/lib/event-emitter";
 
 export const dynamic = "force-dynamic";
 
 export async function GET() {
   const encoder = new TextEncoder();
   let interval: ReturnType<typeof setInterval> | null = null;
+  let unsubAlert: (() => void) | null = null;
 
   const stream = new ReadableStream({
     async start(controller) {
       const send = (event: string, data: unknown) => {
-        controller.enqueue(
-          encoder.encode(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`)
-        );
+        try {
+          controller.enqueue(
+            encoder.encode(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`)
+          );
+        } catch {
+          // stream may be closed
+        }
       };
+
+      // Listen for agent broadcast alerts via the event bus
+      unsubAlert = eventBus.on("agent:alert", (data) => {
+        send("agent_alert", data);
+      });
 
       // Send initial data
       const [incidents, activeShifts] = await Promise.all([
@@ -86,10 +97,14 @@ export async function GET() {
       controller.enqueue(encoder.encode(": keepalive\n\n"));
     },
     cancel() {
-      // Stream cancelled by client — clear the polling interval
+      // Stream cancelled by client — clean up
       if (interval) {
         clearInterval(interval);
         interval = null;
+      }
+      if (unsubAlert) {
+        unsubAlert();
+        unsubAlert = null;
       }
     },
   });

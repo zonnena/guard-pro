@@ -57,6 +57,7 @@ const TOOL_LABELS: Record<string, string> = {
   get_guard_performance: "Analyzing guard performance",
   get_shift_timeline: "Loading shift timeline",
   detect_anomalies: "Scanning for anomalies",
+  broadcast_alert: "Broadcasting alert",
 };
 
 const SUGGESTIONS = [
